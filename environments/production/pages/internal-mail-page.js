@@ -25,7 +25,8 @@ class InternalMailPage {
     // The compose form lists Đến before CC, with identical input names.
     await expect(recipientFields).toHaveCount(2, { timeout: 10_000 });
     await recipientFields.first().fill(username, { timeout: 10_000 });
-    const employeeCode = /\bAUTO000340\b/i;
+    const escaped = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const employeeCode = new RegExp(`\\b${escaped}\\b`, 'i');
     const option = page.getByRole('option', { name: employeeCode }).or(
       page.getByText(employeeCode),
     );

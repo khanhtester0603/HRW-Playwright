@@ -21,4 +21,19 @@ module.exports = defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
+  // Mỗi môi trường là một project riêng: test production chỉ chạy khi được chọn rõ ràng
+  // (--project=production, tag riêng, hoặc qua Platform), không lọt vào `npm test`.
+  projects: [
+    {
+      name: 'staging',
+      testDir: './tests/staging',
+    },
+    {
+      name: 'production',
+      testDir: './tests/production',
+      // Trace ghi lại cả giá trị điền vào form đăng nhập (mật khẩu), nên tắt trên production.
+      // Ảnh chụp khi fail vẫn giữ: ô mật khẩu luôn được che trên màn hình.
+      use: { trace: 'off', video: 'off' },
+    },
+  ],
 });

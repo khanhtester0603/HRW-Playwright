@@ -7,16 +7,15 @@ const { accountForRole } = require('../../environments/production/accounts');
 const { InternalMailPage } = require('../../environments/production/pages/internal-mail-page');
 
 const receiverRole = 'store_manager';
+const receiverCode = 'AUTO000340';
 
-test.use({ trace: 'off', screenshot: 'off', video: 'off' });
-
-test('TNB · Admin gửi thư nội bộ và AUTO000340 nhận được', { tag: '@tnb', annotation: checklist(
+test(`TNB · Admin gửi thư nội bộ và ${receiverCode} nhận được`, { tag: '@tnb', annotation: checklist(
   "Mở HaraWorks và xác nhận chuyển hướng đến /account/org",
   "Nhập mã tổ chức và bấm Tiếp tục",
   "Chờ form tại /account/login",
   "Đăng nhập bằng tài khoản admin",
   "Mở trực tiếp form soạn thư",
-  "Chọn đúng người nhận AUTO000340",
+  `Chọn đúng người nhận ${receiverCode}`,
   "Nhập tiêu đề và nội dung rồi gửi thư",
   "Kiểm tra thư có trong mục Đã Gửi của admin",
   "Đăng nhập bằng tài khoản người nhận trong phiên riêng",
@@ -24,7 +23,7 @@ test('TNB · Admin gửi thư nội bộ và AUTO000340 nhận được', { tag:
 ) }, async ({ page, browser }) => {
   test.setTimeout(150_000);
   const receiver = accountForRole(receiverRole);
-  expect(receiver.username?.toUpperCase(), 'Role người nhận phải trỏ đến AUTO000340.').toBe('AUTO000340');
+  expect(receiver.username?.toUpperCase(), `Role ${receiverRole} phải trỏ đến ${receiverCode}.`).toBe(receiverCode);
   expect(Boolean(receiver.org && receiver.password), 'Thiếu cấu hình đăng nhập của người nhận.').toBe(true);
 
   const subject = `[TNB] Kiểm thử thư nội bộ ${randomUUID()}`;
@@ -37,7 +36,7 @@ test('TNB · Admin gửi thư nội bộ và AUTO000340 nhận được', { tag:
     await senderMail.openCompose();
   });
 
-  await test.step('Chọn đúng người nhận AUTO000340', async () => {
+  await test.step(`Chọn đúng người nhận ${receiverCode}`, async () => {
     await senderMail.selectReceiver(receiver.username);
   });
 
@@ -54,7 +53,7 @@ test('TNB · Admin gửi thư nội bộ và AUTO000340 nhận được', { tag:
     const receiverPage = await receiverSession.newPage();
     await loginToHaraworks(receiverPage, receiverRole);
 
-    await test.step('Mở hộp thư đến của AUTO000340 và đối chiếu nội dung', async () => {
+    await test.step(`Mở hộp thư đến của ${receiverCode} và đối chiếu nội dung`, async () => {
       await new InternalMailPage(receiverPage).expectReceived(subject, message);
     });
   } finally {
