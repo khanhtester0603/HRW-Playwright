@@ -3,7 +3,6 @@ const { test, expect } = require('../../fixtures/platform-test');
 const { loginToHaraworks } = require('../../environments/production/pages/login-page');
 
 const { production: { appOrigin } } = require('../../environments');
-test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
 test('Admin đăng nhập thành công vào trang chủ HaraWorks', { tag: '@haraworks-home', annotation: checklist(
   "Mở HaraWorks và xác nhận chuyển hướng đến /account/org",

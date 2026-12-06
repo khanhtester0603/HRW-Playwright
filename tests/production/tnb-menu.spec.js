@@ -18,8 +18,6 @@ const menus = [
   ['Cấu hình', '/internal_mail/config'],
 ];
 
-test.use({ trace: 'off', screenshot: 'off', video: 'off' });
-
 test.describe('Truy cập menu Thư Nội Bộ bằng admin', { tag: ['@tnb', '@tnb-menu'] }, () => {
   test.describe.configure({ mode: 'default' });
   let page;

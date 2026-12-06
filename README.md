@@ -144,7 +144,8 @@ Cung cấp `ZUIZUI_ORG_CODE`, `ZUIZUI_USERNAME` và `ZUIZUI_PASSWORD` qua biến
 môi trường hoặc trong tệp cục bộ `.env.zuizui.local` đã được Git bỏ qua.
 Giới hạn quyền tệp cho tài khoản hiện tại (`chmod 600 .env.zuizui.local`).
 Bộ test kiểm tra mã tổ chức trống, form tài khoản và phiên đăng nhập sau khi
-tải lại. Trace, ảnh chụp và video được tắt để tránh lưu dữ liệu phiên. `npm test` tiếp tục chỉ chạy các case giỏ hàng mẫu.
+tải lại. Trace và video được tắt vì trace ghi lại cả mật khẩu đã điền; ảnh chụp
+vẫn được lưu khi case fail (ô mật khẩu luôn bị che). `npm test` tiếp tục chỉ chạy các case giỏ hàng mẫu.
 
 ### Dùng tài khoản Zuizui theo role
 
@@ -158,6 +159,9 @@ ZUIZUI_EMPLOYEE_PASSWORD=your-employee-password
 ZUIZUI_MANAGER_USERNAME=your-manager-login
 ZUIZUI_MANAGER_PASSWORD=your-manager-password
 ```
+
+Skill `skills/create-account-test` đọc thêm `ZUIZUI_AITEST_EMPLOYEE_PASSWORD`: mật khẩu
+đặt cho nhân viên test AITEST vừa tạo.
 
 Role mặc định `default` dùng `ZUIZUI_USERNAME` và `ZUIZUI_PASSWORD`.
 Đặt `ZUIZUI_<ROLE>_ORG_CODE` nếu role thuộc tổ chức riêng. Tên role dùng
@@ -204,4 +208,9 @@ Trong platform, chọn **Trang chủ Haraworks** để chạy case đăng nhập
 | Production | https://haraworks.vn | `tests/production/` | `environments/production/accounts.js`, cấu hình `.env.haraworks.local` | `environments/production/pages/` |
 
 Bộ giỏ hàng mẫu nằm trong nhóm Staging và dùng trang HTML cục bộ.
-Platform giới hạn thư mục test theo môi trường trước khi áp dụng tag.
+Mỗi môi trường là một project Playwright (`staging`, `production`) trong
+`playwright.config.js`. `npm test` chỉ chạy project `staging`, nên test production
+không bao giờ chạy nếu không chọn rõ `--project=production` (các lệnh `test:haraworks`,
+`test:tnb`, `test:tnb:menu` đã chọn sẵn). Platform truyền `--project` theo môi trường
+của Test Script trước khi áp dụng tag. Project `production` tắt trace nhưng vẫn lưu ảnh
+chụp khi fail.

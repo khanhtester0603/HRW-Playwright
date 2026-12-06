@@ -4,8 +4,8 @@ const { openOrgForm, selectOrganization, submitLogin, expectWorkplace } = requir
 
 const test = base.extend({
   role: [null, { option: true }],
+  // Trace ghi lại cả mật khẩu điền vào form đăng nhập; ảnh chụp khi fail thì an toàn vì ô mật khẩu được che.
   trace: 'off',
-  screenshot: 'off',
   video: 'off',
   page: async ({ page, role }, use) => {
     if (role !== null) {

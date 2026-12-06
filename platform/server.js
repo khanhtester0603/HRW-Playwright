@@ -87,7 +87,12 @@ function readResults(report, output) {
 }
 
 function playwrightArgs(suite) {
-  const args = [require.resolve('@playwright/test/cli'), 'test', path.join(root, 'tests', suite.environment) + path.sep];
+  const args = [
+    require.resolve('@playwright/test/cli'), 'test',
+    // Dạng --project=<tên>: --project nhận nhiều giá trị, nếu tách rời sẽ nuốt luôn đường dẫn phía sau.
+    '--project=' + suite.environment,
+    path.join(root, 'tests', suite.environment) + path.sep,
+  ];
   if (suite.tag) args.push('--grep', '(?:^|\\s)' + suite.tag + '(?=\\s|$)');
   return args;
 }
