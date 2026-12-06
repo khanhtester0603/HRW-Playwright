@@ -4,14 +4,16 @@
   },
   "name": "hrw-playwright",
   "scripts": {
-    "test": "playwright test --grep-invert \"@zuizui|@haraworks-home|@tnb\"",
+    "test": "playwright test --grep-invert \"@zuizui|@haraworks-home|@tnb|@lnd|@persistent\"",
     "test:smoke": "playwright test --grep @smoke",
     "test:report": "playwright show-report",
     "start": "node platform/server.js",
     "test:zuizui": "playwright test --grep @zuizui",
     "test:haraworks": "playwright test --grep @haraworks-home",
     "test:tnb": "playwright test --grep @tnb --retries=0",
-    "test:tnb:menu": "playwright test --grep @tnb-menu --workers=1"
+    "test:tnb:menu": "playwright test --grep @tnb-menu --workers=1",
+    "test:lnd": "playwright test tests/staging/lnd --grep @lnd --grep-invert @persistent",
+    "test:lnd:persistent": "playwright test tests/staging/lnd --grep @persistent --workers=1"
   },
   "private": true
 }

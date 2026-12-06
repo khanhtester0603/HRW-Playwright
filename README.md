@@ -195,6 +195,34 @@ Case đăng nhập HaraWorks sử dụng hàm này để lấy tài khoản theo
 Trong platform, chọn **Trang chủ Haraworks** để chạy case đăng nhập bằng role
 `admin`. Chạy riêng từ terminal bằng `npm run test:haraworks`.
 
+### Bộ test Học tập (LnD) staging
+
+Test nằm trong `tests/staging/lnd/`, đăng nhập bằng role `default` của
+`.env.zuizui.local` (đổi bằng biến `LND_ROLE`). Helper chung ở
+`environments/staging/pages/lnd-pages.js`, ID dữ liệu AITEST cố định ở
+`fixtures/lnd-data.js`. Mọi dữ liệu tạo mới có tiền tố `AITEST` và hậu tố
+`RUN=yyyyMMddHHmm` (đặt cố định bằng biến `LND_RUN`).
+
+| Nhóm | File | Tag | Ghi chú |
+| --- | --- | --- | --- |
+| Smoke | `smoke.spec.js` | `@lnd-smoke` | Chỉ đọc |
+| Đọc dữ liệu AITEST | `read-aitest.spec.js` | `@lnd-read` | Chỉ đọc |
+| Môn nháp tạm (D1) | `draft-subject.spec.js` | `@lnd-write` | Tạo rồi xoá |
+| Chứng nhận (D3) | `certificate.spec.js` | `@lnd-write` | Tạo rồi xoá |
+| Form đề thi (D4) | `exam-form.spec.js` | `@lnd-write` | Đóng không lưu |
+| Học viên E2E (D2) | `e2e-learner.spec.js` | `@persistent` | Để lại dữ liệu |
+
+`npm test` không chạy LnD. Chạy riêng bằng `npm run test:lnd`, lệnh này bỏ
+qua nhóm `@persistent`. Nhóm D2 tạo một môn và một lượt học không xoá được,
+rồi chuyển môn đó sang Ẩn. Chỉ chạy thủ công, tối đa một lần mỗi tuần, bằng
+`npm run test:lnd:persistent`.
+
+Nếu một bước D2 bị lỗi giữa chừng, chạy tiếp trên đúng môn và lượt học đã tạo
+để không sinh thêm dữ liệu: đặt `LND_RUN` giống lượt cũ, cùng với
+`LND_E2E_SUBJECT_ID` (bỏ qua W-04) và `LND_E2E_LEARNING_TURN_ID` (bỏ qua W-05
+đến W-07). Thêm `LND_E2E_FROM=retake` nếu lượt học đã thi trượt lần 1 và cần
+chạy tiếp W-07 từ bước Thi lại.
+
 
 ### Cấu trúc theo môi trường
 
