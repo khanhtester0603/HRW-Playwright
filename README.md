@@ -160,6 +160,9 @@ ZUIZUI_MANAGER_USERNAME=your-manager-login
 ZUIZUI_MANAGER_PASSWORD=your-manager-password
 ```
 
+Skill `skills/create-account-test` đọc thêm `ZUIZUI_AITEST_EMPLOYEE_PASSWORD`: mật khẩu
+đặt cho nhân viên test AITEST vừa tạo.
+
 Role mặc định `default` dùng `ZUIZUI_USERNAME` và `ZUIZUI_PASSWORD`.
 Đặt `ZUIZUI_<ROLE>_ORG_CODE` nếu role thuộc tổ chức riêng. Tên role dùng
 chữ thường, có thể kèm chữ số và dấu gạch dưới, ví dụ `hr_admin`.
