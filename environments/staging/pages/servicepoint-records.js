@@ -1,6 +1,6 @@
 const {
   paths, text, button, placeholder, field, labels, buttons, withCount, fileInput,
-  visibleOption, dialog, menu, menuItem, region, localControl, detailLink, pageTitle, filterToggle,
+  visibleOption, pickerResult, dialog, menu, menuItem, region, localControl, detailLink, pageTitle, filterToggle,
 } = require('./servicepoint-common');
 
 function recordList(page, path, title, headerSelector, tabNames, columnNames, filterNames) {
@@ -57,12 +57,26 @@ function checklistDetail(page) {
   const info = region(page, 'Thông tin phiếu', 'Lịch sử cập nhật phiếu');
   const results = region(page, 'Tổng điểm', 'Thông tin IP');
   const deleteDialog = region(page, 'Xóa phiếu chấm điểm', 'Đóng');
+  const followersDialog = dialog(page, 'Người theo dõi');
+  const deadline = dialog(page, 'Thay đổi ngày hết hạn');
+  const grader = dialog(page, 'Thay đổi người chấm');
   return {
     title: name => text(page, name),
     menuToggle: page.locator('main .checklist-detail-header .buttonClose'),
     actions: Object.fromEntries(['Thay đổi ngày hết hạn', 'Thay đổi người chấm', 'Chỉnh sửa', 'Xóa']
       .map(name => [name, menuItem(actions, name)])),
     deleteDialog: { root: deleteDialog, actions: buttons(deleteDialog, ['Đóng', 'Xóa']) },
+    deadlineDialog: {
+      root: deadline,
+      date: text(deadline, 'Chọn thời hạn'),
+      actions: buttons(deadline, ['Đóng', 'Cập nhật']),
+    },
+    graderDialog: {
+      root: grader,
+      picker: placeholder(grader, 'Chọn nhân viên'),
+      result: (name, code) => pickerResult(page, name, code),
+      actions: buttons(grader, ['Đóng', 'Cập nhật']),
+    },
     criterionTabs: Object.fromEntries(['Tất cả', 'Không đạt', 'Đạt'].map(name => [name, withCount(page, name)])),
     segmentTitle: name => text(page, name),
     segment: (title, criterion) => region(page, title, criterion),
@@ -92,6 +106,12 @@ function checklistDetail(page) {
     followers: text(page, 'Người theo dõi'),
     editFollowers: page.locator('main .checklist-detail-box-info')
       .filter({ has: text(page, 'Người theo dõi') }).locator('.buttonClose:has(svg[viewBox="0 0 20 20"])'),
+    followersDialog: {
+      root: followersDialog,
+      picker: placeholder(followersDialog, 'Chọn nhân viên'),
+      result: (name, code) => pickerResult(page, name, code),
+      actions: buttons(followersDialog, ['Đóng', 'Xác nhận']),
+    },
   };
 }
 
@@ -109,12 +129,14 @@ function gradingScreen(page) {
   const resume = dialog(page, 'Phiếu đang chấm');
   const fail = evidenceDialog(page, 'Bằng chứng không đạt');
   const summary = region(page, 'Đã chấm', 'Tổng điểm');
+  const criteria = page.locator('main .detail-content-criterion-content');
   return {
     summary: labels(summary, ['Đã chấm', 'Tổng điểm']),
     criterion: (scope, name, controlLabel) => region(scope, name, controlLabel),
+    criterionByName: name => criteria.filter({ has: text(page, name) }),
     actions: buttons(page, ['Hủy', 'Hoàn tất chấm điểm']),
-    // Starting grading writes a server-side draft. The binary controls were
-    // outside the read-only DOM audit.
+    pass: criterion => criterion.locator('.point-check-achieved'),
+    fail: criterion => criterion.locator('.point-check-not-achieved'),
     linearPoint: (criterion, point) => text(criterion, String(point)),
     enteredPoint: criterion => placeholder(criterion, 'Nhập'),
     pointSlider: criterion => criterion.locator('input[type="range"]'),
@@ -179,11 +201,27 @@ function gradingPeriodList(page) {
 
 function gradingPeriodDetail(page) {
   const main = page.locator('main');
+  const summary = main.locator('.campaign-box-statistic');
+  const actions = menu(page, 'Xóa kỳ');
+  const deadline = dialog(page, 'Thay đổi ngày hết hạn');
+  const issueDeadline = dialog(page, 'Thay đổi hạn xử lý phiếu không đạt');
+  const remove = dialog(page, 'Xóa kỳ chấm điểm');
   return {
     title: name => text(main, name),
-    summary: labels(main.locator('.campaign-box-statistic'), [
+    menuToggle: main.locator('.ballot-violate-detail-header .buttonClose'),
+    menu: Object.fromEntries(['Thay đổi ngày hết hạn', 'Thay đổi thời hạn xử lý phiếu không đạt', 'Xóa kỳ']
+      .map(name => [name, text(actions, name)])),
+    deadlineDialog: { root: deadline, actions: buttons(deadline, ['Đóng', 'Đồng ý']) },
+    issueDeadlineDialog: {
+      root: issueDeadline,
+      deadlineTypes: labels(issueDeadline, ['Người chấm điểm tự thiết lập', 'Ngày cố định']),
+      actions: buttons(issueDeadline, ['Đóng', 'Cập nhật']),
+    },
+    deleteDialog: { root: remove, actions: buttons(remove, ['Đóng', 'Xóa']) },
+    summary: labels(summary, [
       'Thời hạn chấm', 'Tiến độ hoàn thành', 'Mẫu chấm điểm', 'Trạng thái',
     ]),
+    status: name => text(summary, name),
     columns: labels(main.locator('.department-main-table-header'), [
       'Tên phiếu', 'Đối tượng được chấm', 'Người chấm', 'Điểm tổng',
     ]),
@@ -208,6 +246,8 @@ function violationDetail(page) {
   const deadline = dialog(page, 'Thay đổi thời hạn hoàn tất');
   const assignee = dialog(page, 'Thay đổi người xử lý');
   const reviewer = dialog(page, 'Thay đổi người duyệt kết quả');
+  const editInfo = label => page.locator('main .detail-info-item')
+    .filter({ has: text(page, label) }).locator('.detail-info-item-action');
   const noDeduction = scope => localControl(scope, 'Không trừ điểm tiêu chí này', 'input[type="checkbox"]', 'input[@type="checkbox"]');
   return {
     breadcrumb: code => text(page, `Chi tiết phiếu #${code}`),
@@ -229,6 +269,11 @@ function violationDetail(page) {
     info: labels(info, ['Hạn duyệt', 'Thời hạn xử lý', 'Người xử lý', 'Người duyệt', 'Điểm trừ', 'Mẫu chấm điểm', 'Phiếu chấm điểm phát sinh']),
     store: labels(store, ['Tên cửa hàng', 'Địa chỉ', 'Cửa hàng trưởng', 'Số điện thoại', 'Khu vực']),
     actions: buttons(page, ['Xử lý phiếu', 'Xử lý lại', 'Từ chối', 'Duyệt']),
+    editInfo: {
+      deadline: editInfo('Thời hạn xử lý'),
+      assignee: editInfo('Người xử lý'),
+      reviewer: editInfo('Người duyệt'),
+    },
     processDialog: {
       root: process,
       upload: fileInput(process),
@@ -272,12 +317,14 @@ function violationDetail(page) {
     },
     assigneeDialog: {
       root: assignee,
-      picker: assignee.locator('input[type="text"]'),
+      picker: placeholder(assignee, 'Chọn nhân viên'),
+      result: (name, code) => pickerResult(page, name, code),
       actions: buttons(assignee, ['Đóng', 'Đồng ý']),
     },
     reviewerDialog: {
       root: reviewer,
       picker: placeholder(reviewer, 'Chọn nhân viên'),
+      result: (name, code) => pickerResult(page, name, code),
       actions: buttons(reviewer, ['Đóng', 'Đồng ý']),
     },
   };

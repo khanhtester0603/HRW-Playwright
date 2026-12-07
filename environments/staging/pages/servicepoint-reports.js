@@ -1,4 +1,4 @@
-const { paths, text, labels, button, placeholder, dateRange, ownText, region, pageTitle } = require('./servicepoint-common');
+const { paths, text, labels, button, buttons, placeholder, dateRange, ownText, region, pageTitle } = require('./servicepoint-common');
 
 function reportTable(page, path, title, columnNames) {
   const header = region(page, columnNames[0], columnNames.at(-1));
@@ -24,12 +24,19 @@ function overviewReport(page) {
   const tabs = section => labels(section.locator('.header-list-tab'), ['Đơn vị', 'Nhân viên']);
   const byTypeTabs = tabs(byType);
   const rankingTabs = tabs(rankings);
+  const calendar = page.locator('.DayPicker:visible');
   return {
     path: paths.overview,
     title: pageTitle(page, 'Báo cáo vận hành tổng quan'),
     filters: labels(filters, ['Mẫu chấm điểm', 'Đơn vị']),
     period: page.getByText(/^Thời gian lọc dữ liệu:/),
     timeTabs: labels(page, ['Tuần', 'Tháng', 'Quý', 'Tuỳ chỉnh']),
+    templatePicker: filters.getByRole('combobox', { name: 'Mẫu chấm điểm', exact: true }),
+    calendar: {
+      root: calendar,
+      day: label => calendar.getByRole('gridcell', { name: label, exact: true }),
+      month: buttons(calendar, ['Previous Month', 'Next Month']),
+    },
     summary: labels(page, ['Số phiếu chấm điểm được tạo', 'Số phiếu không đạt phát sinh']),
     byType: {
       title: text(byType, 'Thống kê phiếu chấm điểm theo loại'),
@@ -114,6 +121,10 @@ function configPage(page) {
       'Trong công ty', 'Ngoài hệ thống', 'Có thời hạn',
     ]),
     edit: name => button(section(name), 'Chỉnh sửa'),
+    editActions: name => buttons(section(name), ['Hủy', 'Lưu']),
+    addPosition: button(section('VTCV xử lý phiếu không đạt tại đơn vị'), 'Thêm vị trí'),
+    addCriterionGroup: button(section('Danh sách các nhóm tiêu chí'), 'Thêm nhóm tiêu chí'),
+    addSkipReason: button(section('Phân loại lý do không thực hiện phiếu không đạt'), 'Thêm lý do'),
     switchFor: name => section(name).locator('button.hrv-switch'),
     approvalDuration: section('Thời hạn duyệt phiếu không đạt').locator('input[type="number"]'),
   };

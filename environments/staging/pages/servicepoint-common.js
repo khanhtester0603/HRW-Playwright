@@ -24,6 +24,9 @@ const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const withCount = (scope, label) => scope.getByText(new RegExp(`^${escapeRegex(label)}(?:\\s+\\(?\\d+\\+?\\)?)?$`));
 const dateRange = scope => scope.getByText(/^\d{1,2}\/\d{1,2}\/\d{4}\s*-\s*\d{1,2}\/\d{1,2}\/\d{4}$/);
 const visibleOption = (page, name) => page.getByRole('option', { name, exact: true });
+const pickerResult = (page, name, code) => page.locator('.hrv-popover:visible .t-s-menu__comboBox li.t-s-item')
+  .filter({ has: text(page, name) })
+  .filter({ has: page.getByText(new RegExp(`•\\s*${escapeRegex(code)}$`)) });
 const fileInput = scope => scope.locator('input[type="file"]');
 const filterToggle = page => page.locator('main .icon__filter:visible');
 
@@ -112,6 +115,6 @@ function feedback(page) {
 
 module.exports = {
   paths, sidebar, feedback, text, button, placeholder, field, labels, buttons, withCount, pageTitle,
-  dateRange, visibleOption, fileInput, filterToggle, drawer, dialog, menu, menuItem, ownText, region,
+  dateRange, visibleOption, pickerResult, fileInput, filterToggle, drawer, dialog, menu, menuItem, ownText, region,
   localControl, detailLink,
 };

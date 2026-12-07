@@ -1,6 +1,6 @@
 const {
   paths, text, labels, button, buttons, placeholder, field, withCount, fileInput,
-  visibleOption, drawer, dialog, menu, menuItem, region, localControl, pageTitle, filterToggle,
+  visibleOption, pickerResult, drawer, dialog, menu, menuItem, region, localControl, pageTitle, filterToggle,
 } = require('./servicepoint-common');
 
 const checkbox = (scope, label) => localControl(scope, label, 'input[type="checkbox"]', 'input[@type="checkbox"]');
@@ -90,7 +90,7 @@ function templateDetail(page, name) {
 // controls. These accessors never open the form, which autosaves new drafts.
 function templateForm(page, title = 'Tạo mẫu chấm điểm') {
   const root = drawer(page, title, 'Danh sách tiêu chí chấm điểm');
-  const confirm = dialog(page, 'Bạn có chắc chắn muốn tạo mẫu chấm điểm này?');
+  const confirm = dialog(page, 'Tạo mẫu');
   return {
     root,
     title: text(root, title),
@@ -108,7 +108,7 @@ function templateForm(page, title = 'Tạo mẫu chấm điểm') {
     settings: templateSettings(root, true),
     subjectType: root.locator('input[type="radio"][value="1"], input[type="radio"][value="2"]'),
     durationUnit: muiInput(root, 'Giờ/Phút *'),
-    actions: buttons(root, ['Lưu nháp', 'Tạo mẫu', 'Cập nhật']),
+    actions: buttons(root, ['Xóa', 'Lưu nháp', 'Tạo mẫu', 'Cập nhật']),
     confirm: { root: confirm, actions: buttons(confirm, ['Đóng', 'Xác nhận']) },
     validation: labels(root, ['Vui lòng nhập tên mẫu chấm điểm', 'Vui lòng nhập nhập tên phân đoạn', 'Vui lòng nhập tiêu chí']),
   };
@@ -177,6 +177,7 @@ function scheduleDetail(page, name) {
   const root = drawer(page, name, 'Thời gian kỳ chấm điểm được tạo');
   const actions = menu(page, 'Trạng thái hoạt động').filter({ has: text(page, 'Nhân bản') });
   const remove = region(page, 'Bạn có chắc chắn muốn xóa lịch này?', 'Đồng ý');
+  const extraPeriod = dialog(page, 'Tạo kỳ chấm điểm bổ sung');
   return {
     root,
     title: text(root, name),
@@ -197,22 +198,32 @@ function scheduleDetail(page, name) {
       delete: text(actions, 'Xoá'),
     },
     deleteDialog: { root: remove, actions: buttons(remove, ['Đóng', 'Đồng ý']) },
+    extraPeriodDialog: {
+      root: extraPeriod,
+      name: placeholder(extraPeriod, 'Vui lòng nhập tên kỳ chấm điểm'),
+      duration: extraPeriod.getByRole('spinbutton'),
+      durationUnit: extraPeriod.getByRole('combobox'),
+      actions: buttons(extraPeriod, ['Đóng', 'Tạo kỳ']),
+    },
   };
 }
 
-function scheduleForm(page) {
-  const root = drawer(page, 'Tạo lịch', 'Danh sách chấm điểm');
-  const basic = region(root, 'Tên lịch', 'Thời hạn xử lý phiếu không đạt');
+function scheduleForm(page, title = 'Tạo lịch', period = false) {
+  const root = drawer(page, title, 'Danh sách chấm điểm');
+  const nameLabel = period ? 'Tên kỳ' : 'Tên lịch';
+  const basic = region(root, nameLabel, 'Thời hạn xử lý phiếu không đạt');
   const assignment = region(root, 'Thiết lập đơn vị được chấm', 'Thêm đơn vị');
   const cycle = region(root, 'Thiết lập chu kỳ', 'Thời hạn của một kỳ');
   const addUnit = dialog(page, 'Thêm đơn vị được chấm điểm');
-  const repeat = drawer(page, 'Lặp lại', 'Chu kỳ lặp lại');
-  const confirm = region(page, 'Bạn có chắc chắn muốn tạo lịch này?', 'Đồng ý');
+  const repeat = menu(page, 'Chu kỳ lặp lại');
+  const confirm = dialog(page, 'Thông báo').filter({
+    hasText: period ? /Bạn có chắc chắn muốn tạo\s+kỳ chấm điểm/ : /Bạn có chắc chắn muốn tạo\s+lịch/,
+  });
   return {
     root,
-    steps: labels(root, ['Danh sách chấm điểm', 'Chu kỳ']),
+    steps: labels(root.locator('ol, ul'), ['Thông tin cơ bản', 'Danh sách chấm điểm', 'Chu kỳ']),
     basic: {
-      name: muiInput(basic, 'Tên lịch'),
+      name: muiInput(basic, nameLabel),
       subjectType: field(basic, 'Đối tượng được chấm'),
       template: field(basic, 'Mẫu chấm điểm'),
       gradingTypes: labels(basic, ['Kiểm tra theo kỳ', 'Tự đánh giá']),
@@ -230,6 +241,7 @@ function scheduleForm(page) {
       root: addUnit,
       unit: placeholder(addUnit, 'Đơn vị'),
       grader: placeholder(addUnit, 'Người chấm'),
+      result: (name, code) => pickerResult(page, name, code),
       actions: buttons(addUnit, ['Hủy', 'Lưu']),
     },
     cycle: {
@@ -237,7 +249,7 @@ function scheduleForm(page) {
       fields: labels(cycle, ['Ngày bắt đầu', 'Lặp lịch', 'Thời gian tạo lịch', 'Thời hạn của một kỳ']),
       addTime: button(cycle, '+ Thêm giờ'),
       time: time => text(cycle, time),
-      duration: cycle.locator('input[type="text"]:visible'),
+      duration: cycle.getByRole('spinbutton'),
     },
     repeat: {
       root: repeat,
@@ -246,7 +258,7 @@ function scheduleForm(page) {
       actions: buttons(repeat, ['Huỷ', 'Xác nhận']),
     },
     option: name => visibleOption(page, name),
-    actions: buttons(root, ['Trở về', 'Tiếp tục', 'Tạo lịch']),
+    actions: { ...buttons(root, ['Tiếp tục', period ? 'Tạo kỳ' : 'Tạo lịch']), 'Trở về': text(root, 'Trở về') },
     confirm: { root: confirm, actions: buttons(confirm, ['Đóng', 'Đồng ý']) },
   };
 }
@@ -275,7 +287,7 @@ function permissionDrawer(page, title) {
     permission: (name, label) => checkbox(group(name), label),
     addObject: button(root, 'Thêm đối tượng'),
     object: name => text(root, name),
-    actions: buttons(root, ['Hủy', 'Tạo']),
+    actions: buttons(root, ['Hủy', 'Tạo', 'Lưu']),
   };
 }
 
@@ -296,6 +308,7 @@ function permissionsPage(page) {
     addObjectDialog: {
       root: add,
       picker: placeholder(add, 'Chọn đối tượng áp dụng nhóm quyền'),
+      result: (name, code) => pickerResult(page, name, code),
       actions: buttons(add, ['Hủy', 'Thêm']),
     },
     deleteDialog: { root: remove, actions: buttons(remove, ['Hủy', 'Xóa']) },
@@ -304,5 +317,7 @@ function permissionsPage(page) {
 
 module.exports = {
   templateList, templateDetail, templateForm, templateCriterion,
-  scheduleList, scheduleDetail, scheduleForm, permissionsPage,
+  scheduleList, scheduleDetail, scheduleForm,
+  gradingPeriodForm: page => scheduleForm(page, 'Tạo kỳ', true),
+  permissionsPage,
 };
