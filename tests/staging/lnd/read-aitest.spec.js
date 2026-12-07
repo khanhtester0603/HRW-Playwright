@@ -91,22 +91,46 @@ test.describe('LnD đọc dữ liệu AITEST', () => {
     await expect(viewer).toBeHidden();
   });
 
-  test('R-06 Báo cáo tổng quan: AITEST Môn học 01 trong Top 10 môn được học nhiều nhất', { tag: ['@lnd', '@lnd-read'], annotation: checklist(
+  test('R-06 Báo cáo học tập: môn AITEST đang Ẩn', { tag: ['@lnd', '@lnd-read'], annotation: checklist(
     'Chọn Giai đoạn 01/12/2026 – 07/12/2026',
-    'AITEST Môn học 01 có trong Top 10 môn được học nhiều nhất',
+    'Top 10 đã tải dữ liệu và không có AITEST Môn học 01',
+    'Mở Báo cáo môn học, tìm AITEST-MH-01 và kiểm tra trạng thái Ẩn, 1 lượt học, đánh giá trung bình 4',
   ) }, async ({ page }) => {
-    // Lần chạy đầu 06/12/2026: môn AITEST-MH-01 KHÔNG có trong Top 10 vì môn đang Ẩn (tài liệu ghi nhận khi môn
-    // còn hiển thị). Theo quyết định của coordinator: đánh dấu fixme, không đổi dữ liệu.
-    test.fixme(true, 'AITEST Môn học 01 đang Ẩn nên không lên Top 10; không đổi dữ liệu');
+    const { subject, rating } = FIXED;
     await gotoLnd(page, '/lnd/report/overview');
     await main(page).getByText('Giai đoạn', { exact: true }).click();
     await page.getByRole('gridcell', { name: 'Tue Dec 01 2026' }).click();
+    const reloaded = page.waitForResponse(response => {
+      const { pathname, searchParams } = new URL(response.url());
+      return pathname.endsWith('/lnd/report/top') &&
+        searchParams.get('from') === '2026-11-30T17:00:00.000Z' &&
+        searchParams.get('to') === '2026-12-07T16:59:59.999Z';
+    });
     await page.getByRole('gridcell', { name: 'Mon Dec 07 2026' }).click();
-    const reloaded = page.waitForResponse(r => r.url().includes('/lnd/report/top?') && r.url().includes('from=2026-11-30T17'));
     await main(page).getByText('Lượt học mới').click();
-    await reloaded;
+    const response = await reloaded;
+    expect(response.ok()).toBe(true);
+    const { data: { subjectTops } } = await response.json();
+    expect(subjectTops.length).toBeGreaterThan(0);
+    expect(subjectTops.length).toBeLessThanOrEqual(10);
+    expect(subjectTops.map(entry => entry.subjectId)).not.toContain(subject.id);
     await expect(main(page).getByText('Thời gian lọc dữ liệu: 01/12/2026 - 07/12/2026')).toBeVisible();
-    const topSubjects = main(page).getByText('Top 10 môn học được học nhiều nhất').locator('xpath=ancestor::div[.//text()[contains(., "Xem báo cáo môn học")]][1]');
-    await expect(topSubjects).toContainText(FIXED.subject.name);
+    const topSubjects = main(page).getByText('Top 10 môn học được học nhiều nhất', { exact: true })
+      .locator('xpath=ancestor::div[.//text()[contains(., "Xem báo cáo môn học")]][1]');
+    await expect(topSubjects).toContainText(subjectTops[0].subjectName);
+    await expect(topSubjects).not.toContainText(subject.name);
+
+    await topSubjects.getByText('Xem báo cáo môn học', { exact: true }).click();
+    await expect(page).toHaveURL(url => url.pathname === '/lnd/report/subject');
+    const placeholder = 'Nhập mã, tên môn học để tìm kiếm...';
+    await searchList(page, placeholder, subject.code);
+    await page.getByRole('textbox', { name: placeholder, exact: true }).press('Enter');
+    const row = tableRow(page, subject.code);
+    await expect(row).toHaveCount(1, { timeout: 15_000 });
+    const cells = row.getByRole('cell');
+    await expect(cells.first()).toContainText(subject.name);
+    await expect(cells.nth(2), 'Trạng thái').toHaveText(subject.status);
+    await expect(cells.nth(5), 'Số lượt học phát sinh').toHaveText('1');
+    await expect(cells.nth(7), 'Đánh giá trung bình').toHaveText(String(rating.stars));
   });
 });
