@@ -1,6 +1,6 @@
 const { checklist } = require('../../fixtures/checklist');
 const {
-  test, expect, accountForRole, openOrgForm, selectOrganization, submitLogin, expectWorkplace,
+  test, expect, accountForRole, openOrgForm, hasOrgForm, selectOrganization, submitLogin, expectWorkplace,
 } = require('../../fixtures/zuizui-test');
 
 async function expectAttendanceLink(page) {
@@ -12,6 +12,8 @@ test('Không thể tiếp tục khi mã tổ chức trống', { tag: '@zuizui', 
   "Mở form mã tổ chức",
   "Kiểm tra mã tổ chức trống và nút Tiếp tục bị vô hiệu hóa",
 ) }, async ({ page }) => {
+  // Từ 10/12/2026 staging bỏ form mã tổ chức (chọn công ty sau khi đăng nhập).
+  test.skip(!await hasOrgForm(page), 'Staging không còn form mã tổ chức');
   await openOrgForm(page);
   await expect(page.getByRole('textbox')).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Tiếp tục', exact: true })).toBeDisabled();
