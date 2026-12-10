@@ -3,7 +3,7 @@ const { test, expect } = require('../../../fixtures/lnd-test');
 const { ADMIN_EMPLOYEE_CODE, DRAFT_EXAM_CODE, DRAFT_EXAM_NAME } = require('../../../fixtures/lnd-data');
 const {
   main, gotoLnd, searchList, addQuestionOfType, enableAutoPoint, pickEmployee,
-} = require('../../../environments/staging/pages/lnd-pages');
+} = require('../../../environments/staging/pages/LND/lnd-pages');
 
 // D4. Điền form Tạo đề thi ở Quản lý đề thi rồi đóng KHÔNG lưu [ĐỌC] P3. Không bấm "Tạo đề thi" trong form.
 const EXAM_SEARCH = 'Nhập mã, tên đề thi để tìm kiếm...';

@@ -5,7 +5,7 @@ const {
   main, gotoLnd, searchList, tableRow, searchSubjects, createDraftSubject, fillSubjectGeneralInfo,
   continueToContentStep, contentItem, addTextLesson, addSubjectExam, setMinimumScore, publishSubject,
   readVersionHistory, hideSubject, pickEmployee, ratingStars,
-} = require('../../../environments/staging/pages/lnd-pages');
+} = require('../../../environments/staging/pages/LND/lnd-pages');
 
 // D2. Luồng học viên E2E [GHI-TỒN DƯ] P1 — @persistent.
 // Mỗi lượt tạo 1 môn AITEST-E<RUN> (mã tối đa 20 ký tự), 1 lượt học cho chính admin, 1 đánh giá; cuối luồng

@@ -203,7 +203,7 @@ Trong platform, chọn **Trang chủ Haraworks** để chạy case đăng nhập
 
 Test nằm trong `tests/staging/lnd/`, đăng nhập bằng role `default` của
 `.env.zuizui.local` (đổi bằng biến `LND_ROLE`). Helper chung ở
-`environments/staging/pages/lnd-pages.js`, ID dữ liệu AITEST cố định ở
+`environments/staging/pages/LND/lnd-pages.js`, ID dữ liệu AITEST cố định ở
 `fixtures/lnd-data.js`. Mọi dữ liệu tạo mới có tiền tố `AITEST` và hậu tố
 `RUN=yyyyMMddHHmm` (đặt cố định bằng biến `LND_RUN`).
 

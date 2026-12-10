@@ -4,7 +4,7 @@ const { TEMP_SUBJECT, CERTIFICATE_NAME, CERTIFICATE_LEFTOVER_NAME } = require('.
 const {
   gotoLnd, createDraftSubject, fillSubjectGeneralInfo, continueToContentStep, addTextLesson, publishSubject,
   deletePublishedSubject, cleanupLeftoverTempSubjects, certificateRow, deleteCertificate, cleanupLeftoverCertificates,
-} = require('../../../environments/staging/pages/lnd-pages');
+} = require('../../../environments/staging/pages/LND/lnd-pages');
 
 // D3. Chứng nhận [GHI-XOÁ ĐƯỢC] P2.
 // Môn "AITEST Môn học 01" đang Ẩn nên không chọn được trong "Các môn học cần đạt". Theo quyết định của coordinator,
