@@ -5,7 +5,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '../../..');
 const { chromium } = require(path.join(ROOT, 'node_modules/@playwright/test'));
 const { accountForSite } = require(path.join(ROOT, 'fixtures/role-accounts'));
-const { selectOrganization, submitLogin, expectWorkplace } = require(path.join(ROOT, 'environments/staging/pages/login-page'));
+const { login } = require(path.join(ROOT, 'environments/staging/pages/login-page'));
 
 const URLS = {
   departments: 'https://hr.zuizui.io/settingsnew/departments_v2',
@@ -18,15 +18,13 @@ const OUT = path.join(ROOT, 'test-results', 'aitest');
 
 async function session({ headless = false } = {}) {
   const account = accountForSite('zuizui', 'default');
-  if (!account.org || !account.username || !account.password) {
-    throw new Error('Thiếu ZUIZUI_ORG_CODE / ZUIZUI_USERNAME / ZUIZUI_PASSWORD trong .env.zuizui.local.');
+  if (!account.username || !account.password) {
+    throw new Error('Thiếu ZUIZUI_USERNAME / ZUIZUI_PASSWORD trong .env.zuizui.local.');
   }
   const browser = await chromium.launch({ headless, slowMo: headless ? 0 : 100 });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   try {
-    await selectOrganization(page, account.org);
-    await submitLogin(page, account);
-    await expectWorkplace(page);
+    await login(page, account);
   } catch (error) {
     await browser.close();
     throw new Error('Đăng nhập admin staging thất bại: ' + error.message.split('\n')[0]);
