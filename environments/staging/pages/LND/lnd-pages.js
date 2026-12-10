@@ -1,5 +1,5 @@
 const { expect } = require('@playwright/test');
-const { LND_BASE_URL, SUBJECT_COVER_IMAGE, TEMP_SUBJECT } = require('../../../fixtures/lnd-data');
+const { LND_BASE_URL, SUBJECT_COVER_IMAGE, TEMP_SUBJECT } = require('../../../../fixtures/lnd-data');
 
 // Selector của module Học tập (LnD). Giao diện ít nhãn ARIA: tab và nhiều nút chỉ là text/div,
 // nên ưu tiên getByRole/getByText theo nhãn và chỉ dùng class khi không có nhãn (đã ghi chú từng chỗ).

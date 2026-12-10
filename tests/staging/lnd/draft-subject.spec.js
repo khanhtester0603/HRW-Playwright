@@ -5,7 +5,7 @@ const {
   main, tableRow, searchSubjects, createDraftSubject, fillSubjectGeneralInfo, continueToContentStep,
   contentItem, contentItemActionTooltips, addTextLesson, addSubjectExam, deleteDraftSubject,
   cleanupLeftoverTempSubjects,
-} = require('../../../environments/staging/pages/lnd-pages');
+} = require('../../../environments/staging/pages/LND/lnd-pages');
 
 // D1. Môn nháp [GHI-XOÁ ĐƯỢC] P1. Mỗi case tạo một môn nháp AITEST tạm và xoá trong afterEach.
 // Mã môn tối đa 20 ký tự nên dùng AITEST-T/U/V<RUN> thay cho AITEST-MH-TMP-<RUN>.
