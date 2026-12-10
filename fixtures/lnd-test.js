@@ -2,7 +2,7 @@ const { mkdirSync, readFileSync, rmSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const { test: base, expect } = require('./platform-test');
 const { accountForRole } = require('../environments/staging/accounts');
-const { selectOrganization, submitLogin, expectWorkplace } = require('../environments/staging/pages/login-page');
+const { login } = require('../environments/staging/pages/login-page');
 const { LND_BASE_URL } = require('./lnd-data');
 
 // Đăng nhập Zuizui một lần cho mỗi worker rồi dùng lại phiên cho mọi test LnD.
@@ -11,15 +11,13 @@ const LND_ROLE = process.env.LND_ROLE || 'default';
 
 async function loginToLnd(browser, file) {
   const account = accountForRole(LND_ROLE);
-  if (!account.org || !account.username || !account.password) {
+  if (!account.username || !account.password) {
     throw new Error(`Thiếu cấu hình tài khoản Zuizui cho role "${LND_ROLE}". Xem README.`);
   }
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    await selectOrganization(page, account.org);
-    await submitLogin(page, account);
-    await expectWorkplace(page);
+    await login(page, account);
     await page.goto(`${LND_BASE_URL}/lnd/dashboard`, { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(url => url.origin === LND_BASE_URL && url.pathname.startsWith('/lnd'), { timeout: 30_000 });
     mkdirSync(dirname(file), { recursive: true });

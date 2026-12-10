@@ -27,7 +27,7 @@ const TYPES = {
 };
 
 // Tài khoản theo vai trò. Mật khẩu chỉ đọc từ biến môi trường / .env.zuizui.local, không ghi ở đây.
-// Có thể ghi đè bằng ZUIZUI_ANN_<ROLE>_USERNAME / ZUIZUI_ANN_<ROLE>_PASSWORD.
+// Có thể ghi đè bằng ZUIZUI_ANN_<ROLE>_USERNAME / ZUIZUI_ANN_<ROLE>_PASSWORD / ZUIZUI_ANN_<ROLE>_COMPANY.
 const PEOPLE = {
   admin: { name: 'Lâm Ngô Khánh', usernameVar: 'ZUIZUI_USERNAME', passwordVar: 'ZUIZUI_PASSWORD' },
   tao: { name: 'Nguyễn Văn AI Hà', code: 'HRW00946', haraId: 2000001098397, username: 'HRW00946', passwordVar: 'ZUIZUI_AITEST_EMPLOYEE_PASSWORD' },
@@ -58,7 +58,8 @@ function annAccount(role) {
   if (!person || !person.passwordVar) throw new Error(`Vai trò "${role}" không có tài khoản đăng nhập.`);
   const prefix = `ZUIZUI_ANN_${role.toUpperCase()}`;
   return {
-    org: envValue('ZUIZUI_ORG_CODE'),
+    // Staging chọn công ty sau khi đăng nhập; login() mặc định "Tiên Học Lễ" khi không đặt biến nào.
+    company: envValue(`${prefix}_COMPANY`) || envValue('ZUIZUI_COMPANY'),
     username: envValue(`${prefix}_USERNAME`) || (person.usernameVar ? envValue(person.usernameVar) : person.username),
     password: envValue(`${prefix}_PASSWORD`) || envValue(person.passwordVar),
   };

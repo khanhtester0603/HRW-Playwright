@@ -1,41 +1,15 @@
 const { expect } = require('@playwright/test');
 const { staging: { appOrigin, loginOrigin } } = require('../..');
 
-// Từ 10/12/2026 staging đổi luồng đăng nhập: zuizui.io mở thẳng form Tên đăng nhập/Mật khẩu, đăng nhập xong
-// mới tới id.zuizui.io/account/selectorg để chọn công ty (chỉ khi tài khoản thuộc nhiều công ty).
-// Các hàm dưới đây chạy được cả luồng cũ (nhập mã tổ chức trước) lẫn luồng mới.
+// Luồng đăng nhập staging (từ 10/12/2026): không còn bước nhập mã tổ chức.
+// zuizui.io → id.zuizui.io/account/login (Tên đăng nhập/Mật khẩu)
+//   → nếu tài khoản thuộc nhiều công ty: /account/selectorg, chọn công ty rồi bấm Tiếp tục
+//   → zuizui.io/
+const DEFAULT_COMPANY = 'Tiên Học Lễ';
 
-// Trang chọn công ty chỉ hiện tên, không có mã tổ chức: ánh xạ mã → tên (đổi bằng ZUIZUI_COMPANY_NAME nếu cần).
-const COMPANY_NAMES = { THL: 'Tiên Học Lễ' };
-const companyName = org => process.env.ZUIZUI_COMPANY_NAME || COMPANY_NAMES[String(org || '').toUpperCase()] || org;
-
-// Mã tổ chức gắn với page để bước chọn công ty sau đăng nhập biết cần chọn công ty nào.
-const pendingOrg = new WeakMap();
-
-const isOrgForm = url => url.origin === loginOrigin && url.pathname === '/account/org';
-const isLoginForm = url => url.origin === loginOrigin && url.pathname === '/account/login';
-
-// Luồng cũ: form mã tổ chức. Luồng mới không còn form này.
-async function openOrgForm(page) {
+async function openLoginForm(page) {
   await page.goto(appOrigin);
-  await expect(page).toHaveURL(url => isOrgForm(url));
-}
-
-async function hasOrgForm(page) {
-  await page.goto(appOrigin);
-  await expect(page).toHaveURL(url => isOrgForm(url) || isLoginForm(url));
-  return isOrgForm(new URL(page.url()));
-}
-
-// Mở form đăng nhập. Luồng cũ: nhập mã tổ chức rồi Tiếp tục. Luồng mới: ghi nhớ mã để chọn công ty sau đăng nhập.
-async function selectOrganization(page, org) {
-  pendingOrg.set(page, org);
-  if (await hasOrgForm(page)) {
-    await page.getByRole('textbox').fill(org);
-    await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
-  }
-  await expect(page).toHaveURL(url => url.origin === loginOrigin);
-  await expect(page.getByRole('textbox', { name: 'Tên đăng nhập', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(url => url.origin === loginOrigin && url.pathname === '/account/login');
 }
 
 async function submitLogin(page, { username, password }) {
@@ -48,28 +22,37 @@ async function submitLogin(page, { username, password }) {
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
 }
 
-// Trang chọn công ty (luồng mới, tài khoản thuộc nhiều công ty): bấm tên công ty rồi Tiếp tục.
-async function chooseCompany(page, org = pendingOrg.get(page)) {
-  const name = companyName(org);
-  if (!name) throw new Error('Thiếu mã tổ chức để chọn công ty sau khi đăng nhập.');
-  await page.locator('.hrw-account-companies--item').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).first().click();
+const isSelectCompanyPage = url => url.origin === loginOrigin && url.pathname === '/account/selectorg';
+
+function companyItem(page, company = DEFAULT_COMPANY) {
+  return page.locator('.hrw-account-companies--item').filter({ has: page.getByText(company, { exact: true }) });
+}
+
+// Chọn công ty nếu trang /account/selectorg xuất hiện; tài khoản chỉ thuộc một công ty được chuyển thẳng vào app.
+async function selectCompany(page, company = DEFAULT_COMPANY) {
+  const isResetPassword = url => url.origin === loginOrigin && url.pathname === '/account/reset_password';
+  await expect(page).toHaveURL(
+    url => url.origin === appOrigin || isSelectCompanyPage(url) || isResetPassword(url), { timeout: 20_000 });
+  const url = new URL(page.url());
+  if (isResetPassword(url)) throw new Error('Tài khoản Zuizui đang bị yêu cầu tạo mật khẩu mới (/account/reset_password).');
+  if (!isSelectCompanyPage(url)) return;
+  const item = companyItem(page, company);
+  await expect(item, `Tài khoản không thuộc công ty "${company}".`).toHaveCount(1);
+  await item.click();
   await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
 }
 
 async function expectWorkplace(page) {
-  const atWorkplace = url => url.origin === appOrigin && url.pathname === '/';
-  await expect(page).toHaveURL(url => atWorkplace(url) || (url.origin === loginOrigin && url.pathname === '/account/selectorg'), { timeout: 20_000 });
-  if (!atWorkplace(new URL(page.url()))) await chooseCompany(page);
-  await expect(page).toHaveURL(atWorkplace, { timeout: 20_000 });
+  await expect(page).toHaveURL(url => url.origin === appOrigin && url.pathname === '/', { timeout: 20_000 });
 }
 
-// Đăng nhập trọn gói: mở form, gửi, chọn công ty nếu được hỏi, chờ vào màn hình làm việc.
-async function loginZuizui(page, { org, username, password }) {
-  await selectOrganization(page, org);
-  await submitLogin(page, { username, password });
+async function login(page, account) {
+  await openLoginForm(page);
+  await submitLogin(page, account);
+  await selectCompany(page, account.company || DEFAULT_COMPANY);
   await expectWorkplace(page);
 }
 
 module.exports = {
-  openOrgForm, hasOrgForm, selectOrganization, submitLogin, chooseCompany, expectWorkplace, loginZuizui, companyName,
+  DEFAULT_COMPANY, openLoginForm, submitLogin, companyItem, selectCompany, expectWorkplace, login,
 };

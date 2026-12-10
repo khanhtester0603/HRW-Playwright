@@ -1,7 +1,7 @@
 const { mkdirSync, rmSync, existsSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const { test: base, expect } = require('./platform-test');
-const { loginZuizui } = require('../environments/staging/pages/login-page');
+const { login } = require('../environments/staging/pages/login-page');
 const { ANN_BASE_URL, annAccount } = require('./announcement-data');
 
 // Đăng nhập theo vai trò (admin, tao, d1, d2, nhan, ngoai), mỗi vai trò một lần cho mỗi worker, lưu storageState
@@ -9,7 +9,7 @@ const { ANN_BASE_URL, annAccount } = require('./announcement-data');
 
 async function loginRole(browser, role, file) {
   const account = annAccount(role);
-  if (!account.org || !account.username || !account.password) {
+  if (!account.username || !account.password) {
     throw new Error(`Thiếu cấu hình tài khoản Zuizui cho vai trò "${role}". Xem fixtures/announcement-data.js.`);
   }
   const context = await browser.newContext();
@@ -17,7 +17,7 @@ async function loginRole(browser, role, file) {
   context.setDefaultNavigationTimeout(60_000);
   try {
     const page = await context.newPage();
-    await loginZuizui(page, account);
+    await login(page, account);
     await page.goto(`${ANN_BASE_URL}/announcements/list`, { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(url => url.origin === ANN_BASE_URL && url.pathname.startsWith('/announcements'), { timeout: 30_000 });
     mkdirSync(dirname(file), { recursive: true });

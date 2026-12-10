@@ -18,7 +18,9 @@ function accountForSite(site, role) {
   const appPrefix = site.toUpperCase();
   const rolePrefix = role === 'default' ? appPrefix : `${appPrefix}_${role.toUpperCase()}`;
   return {
+    // Production vẫn nhập mã tổ chức; staging chọn công ty theo tên sau khi đăng nhập.
     org: value(`${rolePrefix}_ORG_CODE`) || value(`${appPrefix}_ORG_CODE`),
+    company: value(`${rolePrefix}_COMPANY`) || value(`${appPrefix}_COMPANY`),
     username: value(`${rolePrefix}_USERNAME`),
     password: value(`${rolePrefix}_PASSWORD`),
   };

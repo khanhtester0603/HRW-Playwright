@@ -23,7 +23,7 @@ const initialState = {
     { id: 'tnb-menu', name: 'TNB – Truy cập menu', tag: '@tnb-menu', description: 'Kiểm tra admin truy cập 11 menu Thư Nội Bộ.' },
     { id: 'tnb', name: 'TNB', tag: '@tnb', description: 'Admin gửi thư nội bộ cho AUTO000340 và kiểm tra thư đến bằng tài khoản người nhận.' },
     { id: 'haraworks-home', name: 'Trang chủ Haraworks', tag: '@haraworks-home', description: 'Xác minh tài khoản role admin đăng nhập thành công vào trang chủ HaraWorks.' },
-    { id: 'zuizui-login', name: 'Đăng nhập Zuizui', tag: '@zuizui', description: 'Xác minh đăng nhập Zuizui qua mã tổ chức và vào màn hình làm việc.' },
+    { id: 'zuizui-login', name: 'Đăng nhập Zuizui', tag: '@zuizui', description: 'Xác minh đăng nhập Zuizui, chọn công ty và vào màn hình làm việc.' },
     { id: 'smoke', name: 'Smoke giỏ hàng', tag: '@smoke', description: 'Kiểm tra giỏ trống và cập nhật tổng tiền khi thêm sản phẩm.' },
     { id: 'regression', name: 'Regression giỏ hàng', tag: '@regression', description: 'Kiểm tra toàn bộ luồng giỏ hàng, bao gồm xóa sản phẩm.' },
   ],
