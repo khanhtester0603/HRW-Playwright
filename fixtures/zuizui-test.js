@@ -1,6 +1,8 @@
 const { test: base, expect } = require('./platform-test');
 const { accountForRole } = require('../environments/staging/accounts');
-const { openOrgForm, selectOrganization, submitLogin, expectWorkplace } = require('../environments/staging/pages/login-page');
+const {
+  DEFAULT_COMPANY, openLoginForm, submitLogin, companyItem, selectCompany, expectWorkplace, login,
+} = require('../environments/staging/pages/login-page');
 
 const test = base.extend({
   role: [null, { option: true }],
@@ -10,15 +12,15 @@ const test = base.extend({
   page: async ({ page, role }, use) => {
     if (role !== null) {
       const account = accountForRole(role);
-      if (!account.org || !account.username || !account.password) {
+      if (!account.username || !account.password) {
         throw new Error(`Thiếu cấu hình tài khoản Zuizui cho role "${role}". Xem README.`);
       }
-      await selectOrganization(page, account.org);
-      await submitLogin(page, account);
-      await expectWorkplace(page);
+      await login(page, account);
     }
     await use(page);
   },
 });
 
-module.exports = { test, expect, accountForRole, openOrgForm, selectOrganization, submitLogin, expectWorkplace };
+module.exports = {
+  test, expect, accountForRole, DEFAULT_COMPANY, openLoginForm, submitLogin, companyItem, selectCompany, expectWorkplace, login,
+};

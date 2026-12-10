@@ -33,12 +33,12 @@ Script và thao tác tay đều lấy thông tin từ biến môi trường ho�
 
 | Biến | Ý nghĩa |
 | --- | --- |
-| `ZUIZUI_ORG_CODE` | Mã tổ chức (THL) |
+| `ZUIZUI_COMPANY` | (Tùy chọn) Tên công ty chọn ở trang `/account/selectorg`, mặc định "Tiên Học Lễ". Không còn bước nhập mã tổ chức |
 | `ZUIZUI_USERNAME` | Tài khoản admin |
 | `ZUIZUI_PASSWORD` | Mật khẩu admin |
 | `ZUIZUI_AITEST_EMPLOYEE_PASSWORD` | Mật khẩu đặt cho nhân viên test ở bước 4 |
 
-Đăng nhập thất bại (sai mật khẩu, bị khoá, Cloudflare chặn) → dừng và báo người dùng,
+Đăng nhập thất bại (sai mật khẩu, bị khoá, bị buộc tạo mật khẩu mới, Cloudflare chặn) → dừng và báo người dùng,
 không thử lại nhiều lần.
 
 ## Lấy số thứ tự (STT)
