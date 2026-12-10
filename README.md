@@ -196,6 +196,12 @@ khi giao `page` cho test. Mỗi test dùng phiên trình duyệt riêng, nhưng 
 phía máy chủ vẫn thuộc cùng tài khoản. Khi các case sửa cùng dữ liệu tài
 khoản, chạy tuần tự với `npm run test:zuizui -- --workers=1`.
 
+Khai báo các biến môi trường sau cho bộ kiểm tra trùng lịch LnD:
+
+- Role `nv_a` (học viên) dùng `ZUIZUI_NV_A_USERNAME`, `ZUIZUI_NV_A_PASSWORD` và tùy chọn `ZUIZUI_NV_A_COMPANY`.
+- Role `nv_b` (quản lý lớp không phải admin) dùng `ZUIZUI_NV_B_USERNAME`, `ZUIZUI_NV_B_PASSWORD` và tùy chọn `ZUIZUI_NV_B_COMPANY`.
+- Khi không có `ZUIZUI_NV_A_COMPANY` / `ZUIZUI_NV_B_COMPANY`, cả hai role dùng `ZUIZUI_COMPANY` (mặc định "Tiên Học Lễ") để chọn công ty ở màn hình chọn công ty. `LND_DUPLICATE_SCHEDULE_FIXTURE` trỏ tới fixture QA của bộ kiểm tra.
+
 ### Tài khoản HaraWorks theo role
 
 Tài khoản test tại `https://haraworks.vn` thuộc tổ chức `DEMO` và được lưu
