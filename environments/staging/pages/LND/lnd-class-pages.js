@@ -1,5 +1,5 @@
 const { expect } = require('@playwright/test');
-const { LND_BASE_URL } = require('../../../fixtures/lnd-data');
+const { LND_BASE_URL } = require('../../../../fixtures/lnd-data');
 const { gotoLnd, main, pickEmployee } = require('./lnd-pages');
 
 const CLASS_MANAGER_PATH = '/lnd/class/manager';

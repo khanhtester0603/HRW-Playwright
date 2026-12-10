@@ -2,7 +2,7 @@ const { readFileSync } = require('node:fs');
 const { checklist } = require('../../../fixtures/checklist');
 const { test: base, expect } = require('../../../fixtures/platform-test');
 const { login } = require('../../../environments/staging/pages/login-page');
-const { ClassManagementPage, DuplicateScheduleDialog, ScheduleNotificationFeed } = require('../../../environments/staging/pages/lnd-class-pages');
+const { ClassManagementPage, DuplicateScheduleDialog, ScheduleNotificationFeed } = require('../../../environments/staging/pages/LND/lnd-class-pages');
 
 const nvA = { role: 'nv_a', name: 'Nguyễn Văn AI NV-A', employeeCode: 'HRW00959', employeeId: '2000001098410' };
 const nvB = { role: 'nv_b', name: 'Nguyễn Văn AI NV-B', employeeCode: 'HRW00960', employeeId: '2000001098411' };

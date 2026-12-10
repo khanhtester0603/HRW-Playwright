@@ -3,7 +3,7 @@ const { test, expect } = require('../../../fixtures/lnd-test');
 const { FIXED } = require('../../../fixtures/lnd-data');
 const {
   main, gotoLnd, searchList, tableRow, readVersionHistory, subjectStatusText, ratingStars,
-} = require('../../../environments/staging/pages/lnd-pages');
+} = require('../../../environments/staging/pages/LND/lnd-pages');
 
 // C. ĐỌC trên dữ liệu AITEST có sẵn [ĐỌC] P2. Không bấm Nhân bản, Xóa, công tắc, Chỉnh sửa hay "Tiếp tục học".
 test.describe('LnD đọc dữ liệu AITEST', () => {

@@ -1,7 +1,7 @@
 const { checklist } = require('../../../fixtures/checklist');
 const { test, expect } = require('../../../fixtures/lnd-test');
 const { LND_BASE_URL } = require('../../../fixtures/lnd-data');
-const { main, gotoLnd, expectStillInLnd } = require('../../../environments/staging/pages/lnd-pages');
+const { main, gotoLnd, expectStillInLnd } = require('../../../environments/staging/pages/LND/lnd-pages');
 
 // B. SMOKE CHỈ ĐỌC [ĐỌC] P1. Mỗi dòng: mở URL, chờ tải xong, kiểm tra URL đúng (không bị chuyển về trang
 // lỗi/đăng nhập), text mong đợi hiển thị và không có response HTTP 5xx. Không bấm nút ghi dữ liệu nào.
