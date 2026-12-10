@@ -140,11 +140,20 @@ Trong platform, chọn **Đăng nhập Zuizui** (tag `@zuizui`). Chạy riêng t
 terminal bằng `npm run test:zuizui`. Bộ test dùng Chrome có sẵn khi đặt
 `HRW_BROWSER_CHANNEL=chrome`.
 
-Cung cấp `ZUIZUI_ORG_CODE`, `ZUIZUI_USERNAME` và `ZUIZUI_PASSWORD` qua biến
+Cung cấp `ZUIZUI_USERNAME` và `ZUIZUI_PASSWORD` qua biến
 môi trường hoặc trong tệp cục bộ `.env.zuizui.local` đã được Git bỏ qua.
 Giới hạn quyền tệp cho tài khoản hiện tại (`chmod 600 .env.zuizui.local`).
-Bộ test kiểm tra mã tổ chức trống, form tài khoản và phiên đăng nhập sau khi
-tải lại. Trace và video được tắt vì trace ghi lại cả mật khẩu đã điền; ảnh chụp
+Luồng đăng nhập staging (từ 10/12/2026) không còn bước nhập mã tổ chức: `zuizui.io`
+mở thẳng form Tên đăng nhập/Mật khẩu; tài khoản thuộc nhiều công ty được đưa tới
+`id.zuizui.io/account/selectorg` để chọn công ty rồi bấm **Tiếp tục**. Công ty mặc định
+là "Tiên Học Lễ", đổi bằng `ZUIZUI_COMPANY` (tên hiển thị, khớp chính xác). Hàm
+`login(page, account)` trong `environments/staging/pages/login-page.js` gói cả luồng.
+Bộ test kiểm tra form đăng nhập, nút Tiếp tục bị khóa khi chưa chọn công ty và phiên
+đăng nhập sau khi tải lại. Lưu ý: ca "Không thể tiếp tục khi chưa chọn công ty" cần
+`ZUIZUI_USERNAME` là tài khoản thuộc nhiều công ty. Tài khoản chỉ thuộc một công ty được
+chuyển thẳng vào app, không gặp trang `/account/selectorg`, nên ca này tự bỏ qua (skip). Nếu tài khoản
+bị buộc tạo mật khẩu mới (`/account/reset_password`), `login()` báo lỗi ngay: đặt lại
+mật khẩu cho tài khoản rồi chạy lại. Trace và video được tắt vì trace ghi lại cả mật khẩu đã điền; ảnh chụp
 vẫn được lưu khi case fail (ô mật khẩu luôn bị che). `npm test` tiếp tục chỉ chạy các case giỏ hàng mẫu.
 
 ### Dùng tài khoản Zuizui theo role
@@ -153,7 +162,7 @@ Khai báo mỗi tài khoản test một lần trong `.env.zuizui.local` hoặc t
 biến môi trường của runner. Ví dụ với hai role do bộ test đặt tên:
 
 ```dotenv
-ZUIZUI_ORG_CODE=your-test-org
+ZUIZUI_COMPANY=Tiên Học Lễ
 ZUIZUI_EMPLOYEE_USERNAME=your-employee-login
 ZUIZUI_EMPLOYEE_PASSWORD=your-employee-password
 ZUIZUI_MANAGER_USERNAME=your-manager-login
@@ -164,7 +173,8 @@ Skill `skills/create-account-test` đọc thêm `ZUIZUI_AITEST_EMPLOYEE_PASSWORD
 đặt cho nhân viên test AITEST vừa tạo.
 
 Role mặc định `default` dùng `ZUIZUI_USERNAME` và `ZUIZUI_PASSWORD`.
-Đặt `ZUIZUI_<ROLE>_ORG_CODE` nếu role thuộc tổ chức riêng. Tên role dùng
+Đặt `ZUIZUI_<ROLE>_COMPANY` nếu role cần chọn công ty khác. `ZUIZUI_ORG_CODE` không còn
+dùng cho staging (production vẫn dùng `HARAWORKS_ORG_CODE`). Tên role dùng
 chữ thường, có thể kèm chữ số và dấu gạch dưới, ví dụ `hr_admin`.
 Biến môi trường được ưu tiên hơn giá trị cùng tên trong tệp cục bộ.
 
@@ -185,6 +195,12 @@ hoặc trong từng `test.describe` nếu cần nhiều role. Fixture đăng nh�
 khi giao `page` cho test. Mỗi test dùng phiên trình duyệt riêng, nhưng dữ liệu
 phía máy chủ vẫn thuộc cùng tài khoản. Khi các case sửa cùng dữ liệu tài
 khoản, chạy tuần tự với `npm run test:zuizui -- --workers=1`.
+
+Khai báo các biến môi trường sau cho bộ kiểm tra trùng lịch LnD:
+
+- Role `nv_a` (học viên) dùng `ZUIZUI_NV_A_USERNAME`, `ZUIZUI_NV_A_PASSWORD` và tùy chọn `ZUIZUI_NV_A_COMPANY`.
+- Role `nv_b` (quản lý lớp không phải admin) dùng `ZUIZUI_NV_B_USERNAME`, `ZUIZUI_NV_B_PASSWORD` và tùy chọn `ZUIZUI_NV_B_COMPANY`.
+- Khi không có `ZUIZUI_NV_A_COMPANY` / `ZUIZUI_NV_B_COMPANY`, cả hai role dùng `ZUIZUI_COMPANY` (mặc định "Tiên Học Lễ") để chọn công ty ở màn hình chọn công ty. `LND_DUPLICATE_SCHEDULE_FIXTURE` trỏ tới fixture QA của bộ kiểm tra.
 
 ### Tài khoản HaraWorks theo role
 
