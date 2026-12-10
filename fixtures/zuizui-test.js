@@ -1,6 +1,6 @@
 const { test: base, expect } = require('./platform-test');
 const { accountForRole } = require('../environments/staging/accounts');
-const { openOrgForm, selectOrganization, submitLogin, expectWorkplace } = require('../environments/staging/pages/login-page');
+const { openOrgForm, hasOrgForm, selectOrganization, submitLogin, expectWorkplace } = require('../environments/staging/pages/login-page');
 
 const test = base.extend({
   role: [null, { option: true }],
@@ -21,4 +21,4 @@ const test = base.extend({
   },
 });
 
-module.exports = { test, expect, accountForRole, openOrgForm, selectOrganization, submitLogin, expectWorkplace };
+module.exports = { test, expect, accountForRole, openOrgForm, hasOrgForm, selectOrganization, submitLogin, expectWorkplace };
