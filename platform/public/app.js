@@ -1,3 +1,5 @@
+import { suiteModules } from './suite-modules.mjs';
+
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#suite-dialog');
 const suiteForm = document.querySelector('#suite-form');
@@ -63,6 +65,7 @@ const suiteOptions = suite => [
 ].filter(Boolean).join(' · ');
 const metric = (icon, value, title) => `<div class="metric"><span class="metric-icon" aria-hidden="true">${icon}</span><strong>${e(value)}</strong><small>${e(title)}</small></div>`;
 const option = (value, title) => `<option value="${e(value)}">${e(title)}</option>`;
+suiteForm.elements.module.innerHTML = Object.entries(suiteModules).map(([value, title]) => option(value, title)).join('');
 
 function table(headers, rows) {
   return `<div class="table-scroll"><table><thead><tr>${headers.map(title => '<th scope="col">' + e(title) + '</th>').join('')}</tr></thead><tbody>${rows.map(cells => '<tr>' + cells.map(cell => '<td>' + cell + '</td>').join('') + '</tr>').join('')}</tbody></table></div>`;
@@ -244,9 +247,29 @@ function home() {
     </div>`;
 }
 
+function suiteGroups(renderCard) {
+  const grouped = new Map();
+  for (const suite of suites) {
+    const module = Object.hasOwn(suiteModules, suite.module) ? suite.module : '';
+    if (!grouped.has(module)) grouped.set(module, []);
+    grouped.get(module).push(suite);
+  }
+  return Object.entries(suiteModules).flatMap(([module, title]) => {
+    const members = grouped.get(module);
+    if (!members) return [];
+    const sections = Object.entries(environments).flatMap(([environment, { label, url }]) => {
+      const cards = members.filter(suite => suite.environment === environment).map(renderCard).join('');
+      return cards ? [`<div class="suite-environment">
+        <h3>${e(label)} · ${e(url)}</h3><div class="suite-grid">${cards}</div>
+      </div>`] : [];
+    }).join('');
+    return panel(title, `<div class="panel-body">${sections}</div>`);
+  }).join('');
+}
+
 function manageSuites() {
   const renderCard = suite => `<article class="suite-card">
-    <div>${tag(suite)}</div><h2>${e(suite.name)}</h2>
+    <div>${tag(suite)}</div><h4>${e(suite.name)}</h4>
     ${suite.description ? '<p>' + e(suite.description) + '</p>' : ''}
     ${suiteOptions(suite) ? '<p><small>' + e(suiteOptions(suite)) + '</small></p>' : ''}
     <div class="actions">${primary('#execute/' + suite.id, '▷ Chạy')}
@@ -254,15 +277,10 @@ function manageSuites() {
     <button class="button secondary" data-edit="${suite.id}">Sửa</button>
     <button class="button secondary danger" data-delete="${suite.id}">Xóa</button></div>
     </article>`;
-  const groups = Object.entries(environments).map(([environment, { label, url }]) => {
-    const cards = suites.filter(suite => suite.environment === environment).map(renderCard).join('');
-    return panel(label + ' · ' + url, cards
-      ? `<div class="panel-body"><div class="suite-grid">${cards}</div></div>`
-      : empty('▤', 'Chưa có Test Script', 'Tạo Test Script cho môi trường này.'));
-  }).join('');
-  return head('Quản lý Test Script', 'Nhóm các case Playwright bằng tag để chạy lại theo phạm vi kiểm thử.', '<button class="button primary" data-edit="">＋ Tạo Test Script</button>') +
+  const groups = suiteGroups(renderCard);
+  return head('Quản lý Test Script', 'Dùng tag Playwright để chọn các case trong mỗi Test Script.', '<button class="button primary" data-edit="">＋ Tạo Test Script</button>') +
     '<div id="manage-error" class="form-error" role="alert" hidden></div>' +
-    groups;
+    (groups || empty('▤', 'Chưa có Test Script', 'Tạo Test Script đầu tiên trong workspace.'));
 }
 
 function suiteDetail({ suite, cases }) {
@@ -403,6 +421,7 @@ function openSuite(id) {
   document.querySelector('#dialog-title').textContent = editing ? 'Sửa Test Script' : 'Tạo Test Script';
   document.querySelector('#suite-error').hidden = true;
   suiteForm.reset();
+  suiteForm.elements.module.value = Object.hasOwn(suiteModules, editing?.module) ? editing.module : '';
   suiteForm.elements.environment.value = editing?.environment || 'staging';
   for (const name of ['name', 'tag', 'grepInvert', 'description']) suiteForm.elements[name].value = editing?.[name] || '';
   for (const name of ['workers', 'retries']) suiteForm.elements[name].value = editing?.[name] ?? '';

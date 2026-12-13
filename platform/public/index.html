@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#15142b">
   <title>HRW Playwright · Regression Testing</title>
   <link rel="stylesheet" href="/style.css">
-  <script src="/app.js" defer></script>
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -29,6 +29,7 @@
       <div class="dialog-head"><h2 id="dialog-title">Tạo Test Script</h2><button type="button" class="close" id="close-dialog" aria-label="Đóng">×</button></div>
       <div id="suite-error" class="form-error" role="alert" hidden></div>
       <label>Tên Test Script<input name="name" maxlength="80" required placeholder="Ví dụ Smoke giỏ hàng"></label>
+      <label>Module<select name="module"></select></label>
       <label>Môi trường<select name="environment" required>
         <option value="staging">Staging · zuizui.io</option>
         <option value="production">Production · haraworks.vn</option>
