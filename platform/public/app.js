@@ -16,11 +16,33 @@ const environments = {
   staging: { label: 'Staging', url: 'https://zuizui.io' },
   production: { label: 'Production', url: 'https://haraworks.vn' },
 };
+const allModules = 'all';
+const suiteFilterKey = 'hrw-suite-filters';
+const suiteFilters = loadSuiteFilters();
 let suites = [];
 let runs = [];
 let editing;
 let refresh;
 let generation = 0;
+
+function loadSuiteFilters() {
+  const defaults = { environment: 'staging', module: allModules };
+  try {
+    const saved = JSON.parse(localStorage.getItem(suiteFilterKey));
+    if (Object.hasOwn(environments, saved?.environment)) return saved;
+  } catch {
+    // Use defaults when storage is unavailable or the saved value is invalid.
+  }
+  return defaults;
+}
+
+function saveSuiteFilters() {
+  try {
+    localStorage.setItem(suiteFilterKey, JSON.stringify(suiteFilters));
+  } catch {
+    // The selection still applies for this page session.
+  }
+}
 
 function e(value) {
   return String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -247,29 +269,22 @@ function home() {
     </div>`;
 }
 
-function suiteGroups(renderCard) {
+const suiteModule = suite => Object.hasOwn(suiteModules, suite.module) ? suite.module : '';
+
+function groupEnvironmentSuites(environment) {
   const grouped = new Map();
   for (const suite of suites) {
-    const module = Object.hasOwn(suiteModules, suite.module) ? suite.module : '';
+    if (suite.environment !== environment) continue;
+    const module = suiteModule(suite);
     if (!grouped.has(module)) grouped.set(module, []);
     grouped.get(module).push(suite);
   }
-  return Object.entries(suiteModules).flatMap(([module, title]) => {
-    const members = grouped.get(module);
-    if (!members) return [];
-    const sections = Object.entries(environments).flatMap(([environment, { label, url }]) => {
-      const cards = members.filter(suite => suite.environment === environment).map(renderCard).join('');
-      return cards ? [`<div class="suite-environment">
-        <h3>${e(label)} · ${e(url)}</h3><div class="suite-grid">${cards}</div>
-      </div>`] : [];
-    }).join('');
-    return panel(title, `<div class="panel-body">${sections}</div>`);
-  }).join('');
+  return grouped;
 }
 
-function manageSuites() {
-  const renderCard = suite => `<article class="suite-card">
-    <div>${tag(suite)}</div><h4>${e(suite.name)}</h4>
+function suiteCard(suite) {
+  return `<article class="suite-card">
+    <div>${tag(suite)}</div><h3>${e(suite.name)}</h3>
     ${suite.description ? '<p>' + e(suite.description) + '</p>' : ''}
     ${suiteOptions(suite) ? '<p><small>' + e(suiteOptions(suite)) + '</small></p>' : ''}
     <div class="actions">${primary('#execute/' + suite.id, '▷ Chạy')}
@@ -277,10 +292,54 @@ function manageSuites() {
     <button class="button secondary" data-edit="${suite.id}">Sửa</button>
     <button class="button secondary danger" data-delete="${suite.id}">Xóa</button></div>
     </article>`;
-  const groups = suiteGroups(renderCard);
-  return head('Quản lý Test Script', 'Dùng tag Playwright để chọn các case trong mỗi Test Script.', '<button class="button primary" data-edit="">＋ Tạo Test Script</button>') +
+}
+
+function manageSuites() {
+  app.innerHTML = head('Quản lý Test Script', 'Dùng tag Playwright để chọn các case trong mỗi Test Script.', '<button class="button primary" data-edit="">＋ Tạo Test Script</button>') +
     '<div id="manage-error" class="form-error" role="alert" hidden></div>' +
-    (groups || empty('▤', 'Chưa có Test Script', 'Tạo Test Script đầu tiên trong workspace.'));
+    `<div class="suite-filters">
+      <label>Môi trường<select id="suite-filter-environment">
+        ${Object.entries(environments).map(([value, { label }]) => option(value, label)).join('')}
+      </select></label>
+      <label>Module<select id="suite-filter-module"></select></label>
+    </div><div id="suite-results"></div>`;
+
+  const environmentSelect = app.querySelector('#suite-filter-environment');
+  const moduleSelect = app.querySelector('#suite-filter-module');
+  const results = app.querySelector('#suite-results');
+  let grouped;
+  let modules;
+
+  function showResults() {
+    const visibleModules = suiteFilters.module === allModules ? modules : [suiteFilters.module];
+    results.innerHTML = visibleModules.map(module => panel(suiteModules[module],
+      `<div class="panel-body suite-grid">${grouped.get(module).map(suiteCard).join('')}</div>`)).join('') ||
+      empty('▤', 'Không có Test Script phù hợp', 'Tạo Test Script cho ' + environments[suiteFilters.environment].label + ' hoặc chọn môi trường khác.');
+  }
+
+  function updateModules() {
+    grouped = groupEnvironmentSuites(suiteFilters.environment);
+    modules = Object.keys(suiteModules).filter(module => grouped.has(module));
+    if (!grouped.has(suiteFilters.module)) suiteFilters.module = allModules;
+    const count = modules.reduce((total, module) => total + grouped.get(module).length, 0);
+    moduleSelect.innerHTML = option(allModules, `Tất cả module (${count})`) +
+      modules.map(module => option(module, `${suiteModules[module]} (${grouped.get(module).length})`)).join('');
+    moduleSelect.value = suiteFilters.module;
+    saveSuiteFilters();
+    showResults();
+  }
+
+  environmentSelect.value = suiteFilters.environment;
+  environmentSelect.onchange = () => {
+    suiteFilters.environment = environmentSelect.value;
+    updateModules();
+  };
+  moduleSelect.onchange = () => {
+    suiteFilters.module = moduleSelect.value;
+    saveSuiteFilters();
+    showResults();
+  };
+  updateModules();
 }
 
 function suiteDetail({ suite, cases }) {
@@ -421,8 +480,8 @@ function openSuite(id) {
   document.querySelector('#dialog-title').textContent = editing ? 'Sửa Test Script' : 'Tạo Test Script';
   document.querySelector('#suite-error').hidden = true;
   suiteForm.reset();
-  suiteForm.elements.module.value = Object.hasOwn(suiteModules, editing?.module) ? editing.module : '';
-  suiteForm.elements.environment.value = editing?.environment || 'staging';
+  suiteForm.elements.module.value = editing ? suiteModule(editing) : suiteModule(suiteFilters);
+  suiteForm.elements.environment.value = editing?.environment || suiteFilters.environment;
   for (const name of ['name', 'tag', 'grepInvert', 'description']) suiteForm.elements[name].value = editing?.[name] || '';
   for (const name of ['workers', 'retries']) suiteForm.elements[name].value = editing?.[name] ?? '';
   suiteForm.elements.allowWrite.checked = editing?.allowWrite === true;
@@ -587,7 +646,7 @@ async function render() {
       const updatedLog = app.querySelector('.log');
       updatedLog.scrollTop = followLog ? updatedLog.scrollHeight : log.scrollTop;
       if (pending(run)) refresh = setTimeout(render, 800);
-    } else if (page === 'suites') app.innerHTML = manageSuites();
+    } else if (page === 'suites') manageSuites();
     else if (page === 'execute') {
       if (subpage === 'case' && id) {
         const { suite, cases } = await api('/api/suites/' + encodeURIComponent(id) + '/cases');
