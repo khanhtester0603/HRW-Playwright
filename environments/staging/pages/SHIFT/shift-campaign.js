@@ -26,14 +26,23 @@ class CampaignListPage {
     return this.main.locator('div').filter({ has: this.period(name) }).filter({ hasText: /\d+\/\d+$/ }).last();
   }
 
-  // Cuộn tới cuối danh sách để tải trang tiếp theo (campaign/paging?page=2). Danh sách render lại khi tải thêm.
+  // Cuộn tới cuối danh sách cho tới khi app gọi trang tiếp theo (campaign/paging?page>=2). Danh sách render lại khi tải thêm.
   async scrollToLoadMore() {
-    const box = await this.periodNames.first().boundingBox();
-    await this.page.mouse.move(box.x + 200, box.y + 100);
-    for (let i = 0; i < 8; i++) {
-      await this.periodNames.last().scrollIntoViewIfNeeded().catch(() => {});
-      await this.page.mouse.wheel(0, 4000);
-      await this.page.waitForTimeout(500);
+    let loaded = false;
+    const onResponse = r => {
+      if (/shift_arrange\/campaign\/paging/.test(r.url()) && Number(new URL(r.url()).searchParams.get('page')) >= 2) loaded = true;
+    };
+    this.page.on('response', onResponse);
+    try {
+      const box = await this.periodNames.first().boundingBox();
+      await this.page.mouse.move(box.x + 200, box.y + 100);
+      await expect.poll(async () => {
+        await this.periodNames.last().scrollIntoViewIfNeeded().catch(() => {});
+        await this.page.mouse.wheel(0, 4000);
+        return loaded;
+      }, { message: 'Cuộn danh sách kỳ tải trang 2 (campaign/paging)', intervals: [500], timeout: 15_000 }).toBe(true);
+    } finally {
+      this.page.off('response', onResponse);
     }
   }
 }

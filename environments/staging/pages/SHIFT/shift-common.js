@@ -1,5 +1,5 @@
 const { expect } = require('@playwright/test');
-const { SHIFT_BASE_URL, READ_ONLY_ALLOWLIST } = require('../../../../fixtures/shift-data');
+const { SHIFT_BASE_URL, READ_ONLY_ALLOWLIST, INFRA_ALLOWLIST, BACKGROUND_WRITES } = require('../../../../fixtures/shift-data');
 
 // Phần dùng chung của module Xếp ca (SXCC): route, tiêu đề trang, sidebar, chặn request ghi, gọi API đọc.
 // Giao diện ít nhãn ARIA: chỉ dùng class khi không có nhãn/role (ghi chú từng chỗ).
@@ -114,15 +114,22 @@ class ShiftSidebar {
 
 const isGraphqlQuery = request => /\/ta_api\/graphql/.test(request.url()) && /^\{"query":"\s*query/.test(request.postData() || '');
 
-// Chặn mọi request ghi (không phải GET) tới /call/** trừ danh sách cho phép. Trả mảng request đã chặn để assert.
+// Chặn MỌI request không phải GET/HEAD/OPTIONS (mọi host), trừ allowlist đọc của /call/**, truy vấn GraphQL đọc
+// và hạ tầng (Cloudflare, đăng nhập OIDC). Trả mảng request /call/** đã chặn để assert (thường phải rỗng);
+// request khác bị chặn (analytics, RUM…, và BACKGROUND_WRITES do app tự gửi) ghi ở blocked.other, không tính là lỗi.
 async function blockShiftWrites(page, allowlist = READ_ONLY_ALLOWLIST) {
   const blocked = [];
-  await page.route('**/call/**', async routeObj => {
+  // non-enumerable để expect(blocked).toEqual([]) không so cả thuộc tính này
+  Object.defineProperty(blocked, 'other', { value: [], enumerable: false });
+  await page.route('**/*', async routeObj => {
     const request = routeObj.request();
-    if (request.method() === 'GET' || allowlist.some(re => re.test(request.url())) || isGraphqlQuery(request)) {
+    const url = request.url();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method()) || INFRA_ALLOWLIST.some(re => re.test(url))
+      || allowlist.some(re => re.test(url)) || isGraphqlQuery(request)) {
       return routeObj.continue();
     }
-    blocked.push(`${request.method()} ${request.url().split('?')[0]}`);
+    const asserted = url.includes('/call/') && !BACKGROUND_WRITES.some(re => re.test(url));
+    (asserted ? blocked : blocked.other).push(`${request.method()} ${url.split('?')[0]}`);
     return routeObj.abort('blockedbyclient');
   });
   return blocked;
@@ -133,7 +140,8 @@ async function captureWrites(page, fn) {
   const writes = [];
   const listener = request => {
     if (request.url().includes('/call/') && request.method() !== 'GET'
-      && !READ_ONLY_ALLOWLIST.some(re => re.test(request.url())) && !isGraphqlQuery(request)) {
+      && !READ_ONLY_ALLOWLIST.some(re => re.test(request.url())) && !BACKGROUND_WRITES.some(re => re.test(request.url()))
+      && !isGraphqlQuery(request)) {
       writes.push(`${request.method()} ${request.url().split('?')[0]}`);
     }
   };

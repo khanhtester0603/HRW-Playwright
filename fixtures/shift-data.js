@@ -45,13 +45,28 @@ const PEOPLE = Object.freeze({
   employee: person('employee', 'HRW00946'),
 });
 
-// Request POST/PUT/DELETE được phép khi chạy chế độ chỉ đọc (đã xác minh là truy vấn đọc hoặc request nền của app).
+// Request POST/PUT/DELETE tới /call/** được phép khi chạy chế độ chỉ đọc: đều là truy vấn đọc dùng POST
+// (lấy cấu hình/danh sách) hoặc bắt tay kết nối thông báo realtime, không ghi dữ liệu nghiệp vụ.
+// receivefeedback/checkseen/add (đánh dấu đã xem popup góp ý = ghi) KHÔNG nằm trong danh sách: bị chặn (xem BACKGROUND_WRITES).
 const READ_ONLY_ALLOWLIST = Object.freeze([
   /\/im_hub\/hubs\/notify\/negotiate/,
-  /\/ta_api\/receivefeedback\/checkseen\/add/,
   /\/hr_api\/me\/signovertime\/getconfig/,
   /\/hr_api\/department\/listbycondition/,
   /\/hr_api\/shift_arrange\/resgister_shift\/get/,
 ]);
 
-module.exports = { SHIFT_BASE_URL, RUN, DEPTS, PEOPLE, shiftAccount, READ_ONLY_ALLOWLIST };
+// Request không phải GET ngoài /call/** được phép: hạ tầng Cloudflare và luồng đăng nhập OIDC (không ghi dữ liệu nghiệp vụ).
+const INFRA_ALLOWLIST = Object.freeze([
+  /^https:\/\/[^/]*zuizui\.io\/cdn-cgi\//,
+  /^https:\/\/[^/]*zuizui\.io\/signin-oidc/,
+  /^https:\/\/id\.zuizui\.io\/connect\//,
+]);
+
+// Request ghi do app TỰ gửi khi tải trang (không do test bấm): vẫn bị chặn, nhưng ghi vào blocked.other
+// thay vì danh sách assert, để expect(blockedWrites).toEqual([]) chỉ bắt request ghi do thao tác của test.
+// checkseen/add: đánh dấu đã xem popup góp ý; chặn thì staging không ghi, trang vẫn chạy bình thường.
+const BACKGROUND_WRITES = Object.freeze([
+  /\/ta_api\/receivefeedback\/checkseen\/add/,
+]);
+
+module.exports = { SHIFT_BASE_URL, RUN, DEPTS, PEOPLE, shiftAccount, READ_ONLY_ALLOWLIST, INFRA_ALLOWLIST, BACKGROUND_WRITES };

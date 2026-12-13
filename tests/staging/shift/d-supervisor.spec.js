@@ -3,6 +3,7 @@ const { DEPTS } = require('../../../fixtures/shift-data');
 const {
   route, gotoShift, waitForApi, apiGet, text,
   SupervisorEmployeesPage, TimekeepingApprovalPage, LeaveApprovalPage, EmployeeRequestPage, PasswordResetPage, OvertimeManagePage,
+  CampaignDetailPage,
 } = require('../../../environments/staging/pages/SHIFT');
 
 // SHIFT P1 · Nhóm Quản lý đơn vị (chỉ đọc). Không bấm Duyệt / Cấp mật khẩu / Nhập dữ liệu / Xuất dữ liệu.
@@ -112,6 +113,23 @@ test.describe('SHIFT · Quản lý đơn vị (QLĐV)', TAG, () => {
       expect(res.json?.error).toBeFalsy();
       for (const r of items(res.json)) expect.soft(JSON.stringify(r)).toContain(DEPTS.aitest.name);
     });
+  });
+
+  test('SHIFT-R09 · QLĐV mở kỳ hiện tại của đơn vị mình (DP-AITEST-1), chỉ chọn được đơn vị mình quản lý', async ({ managerPage: page }) => {
+    const latest = await waitForApi(page, 'shift_arrange/campaign/latest/', () => gotoShift(page, route('calendarEmployee').path));
+    const id = latest.json?.data?.id;
+    // Kỳ Tuần 51 mở thiết lập (10/12) trước khi DP-AITEST-1 vào Đơn vị chia ca (12/12) nên chưa có đơn vị này
+    // (kiểm 13/12 00:31). Test tự chạy khi campaign/latest của QLĐV trả kỳ (dự kiến từ Tuần 52).
+    test.skip(!id, `Chưa có kỳ chia ca cho DP-AITEST-1 (campaign/latest: "${latest.json?.message}"); chờ kỳ Tuần 52 đồng bộ.`);
+    const detail = new CampaignDetailPage(page);
+    await detail.goto(id);
+    await expect(page).toHaveURL(url => url.pathname === `/shift/campaign/detail/${id}`);
+    await expect(detail.unitSelect).toHaveValue(new RegExp(DEPTS.aitest.name));
+    const picker = await detail.openUnitPicker();
+    const units = (await detail.unitOptions(picker).allInnerTexts()).map(t => t.trim()).filter(Boolean);
+    expect(units.length, 'Có ít nhất đơn vị của QLĐV').toBeGreaterThan(0);
+    for (const u of units) expect.soft(u, 'QLĐV chỉ thấy đơn vị AITEST mình quản lý').toContain('DP-AITEST');
+    expect(page.blockedWrites).toEqual([]);
   });
 
   test('SHIFT-R07 · QLĐV đổi departmentId sang đơn vị khác (13533) trên API Duyệt công/phép bị từ chối hoặc rỗng', async ({ managerPage: page }) => {

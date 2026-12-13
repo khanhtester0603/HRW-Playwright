@@ -8,11 +8,14 @@
   - NV: `ZUIZUI_SHIFT_EMPLOYEE_*`, hiện là **HRW00946** (Hà, DP-AITEST-1 / JOB-AITEST-1; owner chọn thay cho HRW00959 trong kế hoạch).
   - Mã NV dùng trong assert lấy từ env (`fixtures/shift-data.js` → `PEOPLE`), không hard-code.
 - Lệnh chạy: `npm run test:shift` (tương đương `playwright test --project=staging tests/staging/shift --grep @shift --workers=1`).
-- `node --check` sạch cho mọi file SHIFT. `npx playwright test --list` sạch: **257 tests / 25 files** (thêm case R02b).
+- `node --check` sạch cho mọi file SHIFT. `npx playwright test --list` sạch: **258 tests / 25 files** (thêm R02b ngày 12/12, R09 ngày 13/12).
+- Đợt sửa review 13/12 (S1–S7): xem mục 2b. Kết quả chạy lại: xem mục 2b.2.
 - Tài liệu khảo sát: `docs/SHIFT/xep-ca.md` (bản 551 dòng, chép nguyên từ repo gốc; bản cũ `docs/xep-ca.md` đã `git rm`, chưa commit).
 - Không commit, không push. Không in mật khẩu hay token.
 
-## 1. Kết quả theo case (lần chạy cuối run7, 12/12 23:37, 1 worker, 8.7 phút)
+## 1. Kết quả theo case (run7, 12/12 23:37, 1 worker, 8.7 phút)
+
+> Lần chạy mới nhất là **run11 (13/12 15:18): 58/58 đúng kỳ vọng**, chi tiết ở mục 2b.2. Bảng dưới giữ số liệu run7, chỉ cập nhật các dòng R02b, R09, R11.
 
 **57/57 đúng kỳ vọng, 0 fail ngoài dự kiến, 0 skip.**
 
@@ -30,7 +33,7 @@
 |---|---|---|---|
 | R01 | Admin thấy 6 nhóm menu + link "Vào kỳ chia ca Tuần N" | Pass | |
 | R02 | QLĐV thấy nhóm menu theo cấu hình Đơn vị chia ca | Pass | DP-AITEST-1 đã có trong Đơn vị chia ca, nên HRW00945 thấy **Cá nhân, Quản lý đơn vị, Báo cáo**. Nếu đơn vị chưa cấu hình, test kỳ vọng chỉ có Cá nhân (rẽ nhánh) |
-| R02b | Link "Vào kỳ chia ca" của QLĐV trỏ tới kỳ của đơn vị | Fail như dự kiến (`test.fail` có điều kiện) | **SHIFT-BUG-07**: `campaign/latest` trả "Chưa có dữ liệu kỳ" nhưng sidebar vẫn hiện link "Vào kỳ chia ca Tuần 50" trỏ tới `/shift/campaign/detail/undefined`. Khi kỳ có đơn vị của QLĐV, test tự chạy như case thường |
+| R02b | Link "Vào kỳ chia ca" của QLĐV trỏ tới kỳ của đơn vị | Fail như dự kiến ở run7; **Pass ở run11 (13/12)** | **SHIFT-BUG-07**: `campaign/latest` trả "Chưa có dữ liệu kỳ" nhưng sidebar vẫn hiện link "Vào kỳ chia ca Tuần 50" trỏ tới `/shift/campaign/detail/undefined`. Khi kỳ có đơn vị của QLĐV, test tự chạy như case thường |
 | R03 | NV chỉ thấy nhóm Cá nhân | Pass | HRW00946 |
 | R04 ×17 | QLĐV/NV mở URL chỉ dành cho Admin | Pass 17/17 | Hành vi đổi sau khi thêm DP-AITEST-1: QLĐV mở được `/shift/campaign/list` và `/shift/calendar/store`; NV mở được `/shift/calendar/store` (trước đây cả hai bị đưa về lịch cá nhân). Test rẽ nhánh theo cấu hình. Các route khác vẫn chuyển `/permission` |
 | R05 ×4 | NV mở employees / timekeeping V2 / leaves / passwordreset | Fail như dự kiến (`test.fail`) | **SHIFT-BUG-01**: trang vẫn mở cho NV, nút thao tác vẫn hiện |
@@ -46,7 +49,7 @@
 | P08 | Nghỉ phép: 2 tab, 8 cột | Pass | Run6 fail 1 lần vì bảng không render khi không có phiếu. Đã rẽ nhánh theo dữ liệu API (giống R11) |
 | P08b | API lịch sử phép đúng cú pháp | Fail như dự kiến (`test.fail`) | **SHIFT-BUG-02** |
 | P09 | Thu nhập (NV) | Pass | Assert mã NV trên riêng ô "Thông tin nhân viên" |
-| R11 | NV mở 5 trang cá nhân | Pass [CXN] | HRW00946 không có phiếu phép: không hiện bảng hay thông báo trống |
+| R11 | NV mở các trang cá nhân (đổi tên 13/12, S6) | Pass [CXN] | HRW00946 không có phiếu phép: không hiện bảng hay thông báo trống |
 | C01 | Danh sách kỳ | Pass | |
 | C02 | Chi tiết kỳ hiện tại; menu ⋮ | Pass [CXN] | Menu ⋮ thiếu 5 mục so với tài liệu 5.2 |
 | C03 | Tab/nút theo trạng thái kỳ | Pass [CXN] | Kỳ hết hạn có thêm tab "Xem theo đăng ký ca", không có "Chỉnh sửa" |
@@ -56,6 +59,7 @@
 | M01 | Admin mở 6 trang quản lý | Pass | |
 | R08 | Admin đổi đơn vị trên API Duyệt công | Pass | |
 | R06 | QLĐV chỉ thấy dữ liệu DP-AITEST-1 | Pass | |
+| R09 | QLĐV mở kỳ hiện tại của đơn vị mình (mới, 13/12) | Pass (run10, run11) | `campaign/latest` của QLĐV đã trả kỳ vào chiều 13/12, nên test chạy thật thay vì skip: URL đúng id, ô Đơn vị là DP-AITEST-1, popover chỉ có đơn vị DP-AITEST |
 | R07 | QLĐV đổi departmentId sang 13533 | Pass | Bị từ chối hoặc rỗng |
 | R14 | Cấp lại mật khẩu (không bấm) | Pass [CXN] | Admin chỉ có "Cấp mật khẩu mới" |
 | D01 | Kỳ định biên | Pass | |
@@ -95,6 +99,57 @@
 - `CampaignDetailPage.goto` tải lại một lần khi ô Đơn vị chưa render (`shift-campaign.js`).
 - README sửa mã NV thành HRW00946.
 
+## 2b. Sửa theo review Emnis-Review ngày 13/12 (S1–S7)
+
+Sửa trên working tree, **chưa commit/push** (HEAD vẫn là `c484980`, PR #5). Chỉ đọc trên staging, không chạy P2, không bấm nút ghi.
+
+| Mã | Mức | Góp ý | Trạng thái | Cách sửa / lý do | File:dòng |
+|---|---|---|---|---|---|
+| S1 | TB | `test.fail(true)` ở đầu test che mọi lỗi | Đã sửa | Chuyển `test.fail` xuống ngay trước assert của bug, sau goto / chờ API / mở tab. Lỗi ở các bước trước giờ làm test fail thật. R05 chờ tiêu đề trang hiện xong rồi mới đánh dấu bug | `e-norm-report.spec.js:104` (B02), `:126` (B03); `a-navigation.spec.js:130` (R05); `b-personal.spec.js:176` (P08b) |
+| S2 | TB | Thiếu SHIFT-R09 (QLĐV mở kỳ của đơn vị mình) | Đã sửa | Thêm R09. Test đọc `campaign/latest` của QLĐV rồi `test.skip` có lý do nếu chưa có kỳ. Khi có kỳ thì kiểm: URL `/shift/campaign/detail/{id}`, ô Đơn vị là DP-AITEST-1, popover chỉ có đơn vị DP-AITEST, không có request ghi. **Chiều 13/12 `campaign/latest` đã trả kỳ, nên R09 chạy thật và Pass** (không skip) | `d-supervisor.spec.js:118` |
+| S3 | T | Allowlist cho qua `POST ta_api/receivefeedback/checkseen/add` (là request ghi) | Đã sửa (chặn) | Bỏ khỏi `READ_ONLY_ALLOWLIST`, nên request này bị chặn, không tới staging. App **tự gửi** request này khi tải trang, không do test bấm. Vì vậy nó nằm trong `BACKGROUND_WRITES`: vẫn bị chặn nhưng ghi vào `blocked.other` thay vì danh sách assert. Run8/run9 assert cả nó nên 10 case fail; run10 trở đi sạch. Chú thích đã sửa đúng lý do | `fixtures/shift-data.js:47-72`; `shift-common.js:131`, `:143` |
+| S4 | T | `waitForTimeout` cố định | Đã sửa | B03: `expect.poll` chờ Tổng quan (Tháng) và dòng Tổng cộng có số. R05: chờ tiêu đề trang. `scrollToLoadMore`: chờ response `campaign/paging` trang ≥ 2 bằng `expect.poll`, vừa chờ vừa cuộn. `grep waitForTimeout` trong SHIFT: 0 kết quả | `e-norm-report.spec.js:114`, `:117`; `a-navigation.spec.js:128`; `shift-campaign.js:30-45` |
+| S5 | T | R05b assert `toast.or(0 Nhân viên)` luôn đúng | Đã sửa | Bỏ assert đó (và import `toast`). Giữ 2 assert có nghĩa: hiện "0 Nhân viên" và API báo "không là quản lý" | `a-navigation.spec.js:138-142` |
+| S6 | T | Tên R11 "5 trang cá nhân" lệch tài liệu (6 mục) | Đã sửa | Đổi tên thành "NV mở các trang cá nhân (lịch, nghỉ phép, làm thêm, thu nhập)…". Thêm chú thích: tài liệu có 6 mục; Đăng ký ca/Phiếu đổi ca kiểm ở R03/P07; 3 modal kiểm ở P03–P05 | `b-personal.spec.js:190-192` |
+| S7 | T | Chỉ chặn ghi dưới `/call/**` | Đã sửa | `blockShiftWrites` route `**/*`: chặn mọi method khác GET/HEAD/OPTIONS trên mọi host. Cho qua: allowlist đọc `/call`, truy vấn GraphQL đọc, `INFRA_ALLOWLIST` (Cloudflare `cdn-cgi`, `signin-oidc`, `id.zuizui.io/connect`). Request `/call/**` bị chặn thì assert (phải rỗng); request khác bị chặn (Google Analytics…) ghi vào `blocked.other` (non-enumerable), không assert | `shift-common.js:117-136`; `fixtures/shift-data.js:58-63` |
+
+**Sửa thêm trong lúc kiểm chứng:**
+- R11 fail 1 lần ở run10: đọc bảng Thu nhập lúc còn rỗng ("Tổng cộng 0 kết quả"), trước khi chọn xong Kỳ lương. Đã thêm bước chờ URL có `salaryPeriodId` (giống P09) và tăng timeout. Chạy lại R11 + P09 ×3: 6/6 Pass (`b-personal.spec.js:218-222`).
+- `captureWrites` (dùng cho assert "Huỷ không gửi request") cũng bỏ qua `BACKGROUND_WRITES`, giống trước khi bỏ allowlist.
+
+### 2b.1. Kiểm chứng tĩnh
+
+| Hạng mục | Kết quả | Nguyên nhân / ghi chú |
+|---|---|---|
+| `node --check` mọi file SHIFT (pages, fixtures, specs) | Pass | |
+| `npx playwright test --list` | Pass | 258 tests / 25 files (257 + R09) |
+| `grep waitForTimeout` trong `tests/staging/shift`, `pages/SHIFT` | Pass | 0 kết quả |
+| `git diff --stat` | | 7 file, +86/−29, chưa commit |
+
+### 2b.2. Kết quả chạy đọc trên staging (13/12, `npm run test:shift`, 1 worker)
+
+| Lần chạy | Kết quả | Nguyên nhân |
+|---|---|---|
+| run8 (14:44) | Fail: 48 đúng kỳ vọng, 10 fail ngoài dự kiến | Lỗi do tôi: chặn `checkseen/add` (S3) nhưng app tự gửi request này mỗi lần tải trang, nên `blockedWrites` của 10 case (N01, P01, R11, C02, C04, M01, R09, D01, D02, G02) không rỗng. Không có request nào tới staging |
+| run9 (14:56) | Fail: như run8 | Lần sửa đầu (cho `blocked.other` non-enumerable) không đúng nguyên nhân. Đọc lại lỗi đầy đủ mới thấy toàn bộ là `checkseen/add` |
+| run10 (15:07) | Fail: 57/58 đúng kỳ vọng | Đã đưa `checkseen/add` vào `BACKGROUND_WRITES`. Còn R11 đọc bảng Thu nhập lúc rỗng; đã sửa (chờ `salaryPeriodId`), chạy lại riêng ×3 Pass |
+| **run11 (15:18, 8.1 phút)** | **Pass: 58/58 đúng kỳ vọng, 0 fail ngoài dự kiến, 0 skip** | 51 Pass, 7 `test.fail` fail đúng như dự kiến (R05 ×4, P08b, B02, B03). R02b nay Pass như case thường vì QLĐV đã có kỳ |
+
+Theo case ở lần chạy cuối (chỉ ghi các case liên quan S1–S7; các case khác giữ như bảng mục 1):
+
+| Case | Mã S | Kết quả | Nguyên nhân / ghi chú |
+|---|---|---|---|
+| B02 | S1 | Fail như dự kiến (`test.fail` đặt trước assert ngày) | SHIFT-BUG-03; goto, bộ lọc, header vẫn assert thật |
+| B03 | S1, S4 | Fail như dự kiến (`test.fail` đặt trước assert so khớp) | SHIFT-BUG-06; poll Tổng quan và Tổng cộng có số đều Pass trước đó |
+| R05 ×4 | S1, S4 | Fail như dự kiến | SHIFT-BUG-01; tiêu đề trang render được cho NV (bước trước `test.fail` Pass) |
+| P08b | S1 | Fail như dự kiến | SHIFT-BUG-02 |
+| R05b | S5 | Pass | |
+| R09 | S2 | Pass | QLĐV đã có kỳ (không skip) |
+| R11 | S6 | Pass | |
+| C01 (cuộn tải thêm) | S4 | Pass | |
+| R02b | | Pass | `campaign/latest` của QLĐV đã có kỳ, nên nhánh `test.fail` SHIFT-BUG-07 không bật; link "Vào kỳ chia ca" trỏ đúng kỳ |
+| Mọi case `blockedWrites` | S3, S7 | Pass | Rỗng; chỉ `checkseen/add` và request ngoài `/call` bị chặn (không assert) |
+
 ## 3. Ghi cấu hình được owner duyệt (12/12, Admin, /shift/setting → Cấu hình chung)
 
 Tôi làm bằng script tạm ngoài repo, không đưa vào spec. Mọi request ghi khác bị chặn; mỗi lần bấm "Thêm" chỉ cho qua đúng 1 request.
@@ -115,6 +170,7 @@ Tôi làm bằng script tạm ngoài repo, không đưa vào spec. Mọi request
   - 23:30: `campaign/latest` của QLĐV trả "Chưa có dữ liệu kỳ".
   - **Kiểm lại lúc 13/12 00:06: vẫn chưa đồng bộ.** Admin: popover đơn vị Tuần 51 có 157 đơn vị, trang tuần có 50 đơn vị, không có DP-AITEST-1. QLĐV: `campaign/latest` vẫn trả "Chưa có dữ liệu kỳ"; danh sách kỳ vẫn 0/0.
   - Có thể job đồng bộ chạy muộn hơn 0h, hoặc kỳ đã mở thiết lập (từ 10/12) không nhận đơn vị mới. Cần owner/PO xác nhận và kiểm lại sau (ví dụ sáng 13/12, hoặc kỳ Tuần 52).
+  - **Cập nhật chiều 13/12 (run9–run11): `campaign/latest` của QLĐV đã trả kỳ.** R09 mở được chi tiết kỳ với ô Đơn vị là DP-AITEST-1; R02b Pass như case thường.
   - Ảnh: `0h13-admin-picker.png`, `0h13-qldv-sidebar.png`, `0h13-qldv-campaign-list.png`.
 - **(b) HRW00945 đã thấy nhóm Quản lý đơn vị (và Báo cáo) và vào được `/shift/campaign/list`** (tiêu đề "Danh sách kỳ chia ca"). Thời điểm kiểm: 12/12 23:30, trước đồng bộ 0h, ngay sau khi thêm cấu hình.
   - Danh sách kỳ hiện Tuần 51…46 với "Đơn vị hoàn tất chia ca" đều là **0/0**, vì chưa kỳ nào có đơn vị của QLĐV.
@@ -149,7 +205,7 @@ Tôi làm bằng script tạm ngoài repo, không đưa vào spec. Mọi request
 
 ## 5. Case skip và lý do
 
-- Lần chạy cuối: **không có case skip.**
+- Lần chạy cuối (run11, 13/12): **không có case skip.** R09 có `test.skip` có điều kiện (chưa có kỳ cho QLĐV), nhưng chiều 13/12 kỳ đã có nên R09 chạy thật.
 - **P2 (mọi thao tác ghi)**: chưa chạy, theo kế hoạch.
 - Không bấm: gợi ý "Đã chia gần đây", công tắc cấu hình, Sinh kỳ, Xoá kỳ, Đồng bộ, Cấp mật khẩu, Duyệt, Nhập dữ liệu, Chia ca AI/Excel/hàng loạt, Xuất dữ liệu.
 
@@ -176,4 +232,26 @@ Tôi làm bằng script tạm ngoài repo, không đưa vào spec. Mọi request
 | JOB-AITEST-1 trong "Vị trí công việc chia ca" | `6b1d686b955bd9676b3db996` | Owner duyệt thêm, dùng cho P2 |
 | DP-AITEST-1 trong "Đơn vị chia ca" | `6b1d6927955bd9676b3db99d` | Owner duyệt thêm, dùng cho P2 |
 
+Cách gỡ 2 mục trên: xem mục 8 (chưa thực hiện).
+
 Ngoài 2 mục trên, bộ P1 không tạo dữ liệu nào: mọi request ghi bị chặn bằng `page.route`, danh sách bị chặn trong các lần chạy đều rỗng.
+
+## 8. Cách gỡ 2 cấu hình toàn org khi không cần cho P2 nữa (**CHƯA thực hiện**)
+
+Hai mục ở mục 3 là cấu hình **toàn org THL**. Chỉ gỡ khi owner cho phép và P2 không cần nữa. Gỡ là thao tác ghi: phải có owner duyệt riêng, vì lần duyệt ngày 12/12 chỉ cho phép **thêm**. Tôi chưa gỡ, chưa bấm nút nào.
+
+| Bước | Vị trí công việc chia ca: JOB-AITEST-1 | Đơn vị chia ca: DP-AITEST-1 |
+|---|---|---|
+| Bản ghi | id `6b1d686b955bd9676b3db996`, jobtitle 8214 | id `6b1d6927955bd9676b3db99d`, departmentId 14208, type 1 |
+| 1. Mở | Admin → `/shift/setting` → tab Cấu hình chung → mục **Vị trí công việc chia ca** | Admin → `/shift/setting` → tab Cấu hình chung → mục **Đơn vị chia ca** |
+| 2. Tìm đúng dòng | Ô tìm kiếm gõ `JOB-AITEST-1`; chỉ thao tác trên dòng có đúng tên này | Ô tìm kiếm gõ `DP-AITEST-1`; chỉ thao tác trên dòng có đúng tên này |
+| 3. Gỡ | Bấm "…" cuối dòng → chọn mục xoá/gỡ → xác nhận | Bấm icon thùng rác cuối dòng → xác nhận |
+| 4. Kiểm mạng khi gỡ | Mở DevTools/Network (hoặc script chặn mọi request ghi khác, chỉ cho qua 1 request như lần thêm). Ghi lại endpoint + body thật. Endpoint xoá **chưa quan sát được**: chỉ biết lệnh thêm là `POST /call/hr_api/shift_arrange/setting/jobtitles` body `[8214]`, nên không đoán endpoint xoá | Như bên trái. Lệnh thêm là `POST /call/hr_api/anotherDepartmentSetting` body `[{"departmentId":14208,"type":1}]`; endpoint xoá chưa quan sát |
+| 5. Xác minh | `GET` danh sách Vị trí công việc chia ca (cùng nhóm `shift_arrange/setting/jobtitles`) không còn 8214; UI không còn dòng JOB-AITEST-1 | `GET /call/hr_api/anotherDepartmentSetting`: `data[].departmentId` không còn 14208; UI không còn dòng DP-AITEST-1 |
+| 6. Ghi nhận | Chụp ảnh trước/sau, lưu log như `docs/SHIFT/cau-hinh-aitest-2026-12-12/`, cập nhật mục 7 | Như bên trái |
+
+**Ảnh hưởng sau khi gỡ (cần biết trước):**
+- Quyền QLĐV HRW00945 và NV HRW00946 quay về như trước 12/12. QLĐV chỉ còn nhóm Cá nhân, mất Quản lý đơn vị/Báo cáo, bị đưa về lịch cá nhân khi mở Danh sách kỳ. Cả hai mất quyền mở Lịch đơn vị.
+- Các kỳ đã sinh có DP-AITEST-1 (kỳ QLĐV đang thấy từ chiều 13/12) có thể vẫn còn đơn vị này. Cần PO xác nhận hành vi; P1 không xoá kỳ.
+- Bộ test **không cần sửa**: R02/R04 rẽ nhánh theo `anotherDepartmentSetting`, R02b/R09 rẽ nhánh theo `campaign/latest`. Sau khi gỡ, R09 sẽ skip có lý do (nếu QLĐV không còn kỳ), R02b có thể quay lại nhánh SHIFT-BUG-07.
+- Không gỡ JOB-AITEST-1/DP-AITEST-1 khỏi Danh mục (vị trí/đơn vị gốc); chỉ gỡ khỏi 2 cấu hình Xếp ca.

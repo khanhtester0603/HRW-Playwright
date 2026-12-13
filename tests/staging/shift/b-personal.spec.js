@@ -170,10 +170,10 @@ test.describe('SHIFT · Trang cá nhân', TAG, () => {
   });
 
   test('SHIFT-P08b · API lịch sử phép gửi query đúng cú pháp (một dấu ?) [SHIFT-BUG-02]', async ({ adminPage: page }) => {
-    test.fail(true, 'SHIFT-BUG-02: me/leave/history?fromDate=…&toDate=…?page=1& có hai dấu "?" nên page bị gộp vào toDate.');
     const request = page.waitForRequest(r => r.url().includes('me/leave/history'), { timeout: 30_000 });
     await gotoShift(page, route('myLeaves').path);
     const url = (await request).url();
+    test.fail(true, 'SHIFT-BUG-02: me/leave/history?fromDate=…&toDate=…?page=1& có hai dấu "?" nên page bị gộp vào toDate.');
     expect((url.match(/\?/g) || []).length, url.replace(/_hid=[^&]+/, '_hid=…')).toBe(1);
   });
 
@@ -187,7 +187,9 @@ test.describe('SHIFT · Trang cá nhân', TAG, () => {
     await expect(income.employeeInfoCell, 'Ô Thông tin nhân viên có mã NV đăng nhập').toContainText(PEOPLE.employee.code);
   });
 
-  test('SHIFT-R11 · NV mở 5 trang cá nhân, chỉ thấy dữ liệu của mình', async ({ employeePage: page }) => {
+  test('SHIFT-R11 · NV mở các trang cá nhân (lịch, nghỉ phép, làm thêm, thu nhập), chỉ thấy dữ liệu của mình', async ({ employeePage: page }) => {
+    // Tài liệu liệt kê 6 mục Cá nhân. Đăng ký ca và Phiếu đổi ca có ở R03 (menu) và P07; 3 modal trên lịch
+    // (Yêu cầu đổi ca / Tạo phép / Yêu cầu tạo công) đã kiểm chi tiết ở P03–P05, ở đây chỉ kiểm nút hiện cho NV.
     const cal = new EmployeeCalendarPage(page);
     await cal.goto();
     for (const b of [cal.changeShift, cal.leave, cal.timekeepingRequest]) await expect(b).toBeVisible();
@@ -214,8 +216,10 @@ test.describe('SHIFT · Trang cá nhân', TAG, () => {
 
     const income = new MyIncomePage(page);
     await income.goto();
+    // Như P09: chờ chọn xong Kỳ lương (URL có salaryPeriodId) rồi mới đọc bảng, tránh đọc trạng thái rỗng lúc đang tải.
+    await expect(page).toHaveURL(/salaryPeriodId=\d+/);
     await expect(income.bodyRows).toHaveCount(1);
-    await expect(income.employeeInfoCell, 'Ô Thông tin nhân viên có mã NV đăng nhập').toContainText(PEOPLE.employee.code);
+    await expect(income.employeeInfoCell, 'Ô Thông tin nhân viên có mã NV đăng nhập').toContainText(PEOPLE.employee.code, { timeout: 15_000 });
     expect(page.blockedWrites).toEqual([]);
   });
 });

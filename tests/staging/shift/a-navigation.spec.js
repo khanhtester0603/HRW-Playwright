@@ -1,7 +1,7 @@
 const { test, expect } = require('../../../fixtures/shift-test');
 const {
   SHIFT_ROUTES, SIDEBAR_GROUPS, route, gotoShift, pageTitle, expectPermissionDenied, expectRedirectToCalendar, ShiftSidebar,
-  waitForApi, toast, apiGet,
+  waitForApi, apiGet,
 } = require('../../../environments/staging/pages/SHIFT');
 const { SHIFT_BASE_URL, PEOPLE } = require('../../../fixtures/shift-data');
 
@@ -123,9 +123,11 @@ test.describe('SHIFT-R05 · NV vào trang quản lý phải bị chặn', TAG, (
   for (const { key, buttons } of MANAGER_PAGES_OPEN_FOR_EMPLOYEE) {
     const r = route(key);
     test(`SHIFT-R05 · NV → ${r.path} chuyển /permission, không hiện nút thao tác [SHIFT-BUG-01]`, async ({ employeePage: page }) => {
-      test.fail(true, 'SHIFT-BUG-01: trang quản lý vẫn mở cho NV (chỉ báo toast), nút thao tác vẫn hiện.');
       await gotoShift(page, r.path);
-      await page.waitForTimeout(3_000);
+      // Chờ trang render xong (tiêu đề) trước khi kiểm nút, thay cho chờ cố định.
+      await expect(pageTitle(page)).toHaveText(r.title, { timeout: 20_000 });
+      // Từ đây là phần lỗi đã biết: lỗi ở bước mở trang phía trên vẫn làm test fail thật.
+      test.fail(true, 'SHIFT-BUG-01: trang quản lý vẫn mở cho NV (chỉ báo toast), nút thao tác vẫn hiện.');
       for (const name of buttons) {
         await expect.soft(page.getByRole('button', { name, exact: true }), `Không hiện nút ${name}`).toBeHidden();
       }
@@ -137,7 +139,6 @@ test.describe('SHIFT-R05 · NV vào trang quản lý phải bị chặn', TAG, (
     const res = await waitForApi(page, 'supervisor/employees/list', () => gotoShift(page, route('employees').path));
     await expect(page.getByText(/^0 Nhân viên$/)).toBeVisible();
     expect(JSON.stringify(res.json || {})).toMatch(/không là quản lý|không phải quản lý|không quản lý/i);
-    await expect(toast(page, /không là quản lý|không quản lý|không phải quản lý/i).or(page.getByText(/^0 Nhân viên$/))).toBeVisible();
   });
 });
 
