@@ -37,17 +37,17 @@ const test = base.extend({
     await login(page, account);
     await use(page);
   },
-  learnerPage: async ({ browser }, use) => {
+  learnerPage: async ({ browser }, use, testInfo) => {
     const account = roleEnvironmentAccount(nvA);
-    if (!account.username || !account.password) {
-      throw new Error(`Thiếu biến môi trường Zuizui cho role ${nvA.role}. Xem README.`);
-    }
+    testInfo.skip(!account.username || !account.password,
+      'Cần ZUIZUI_NV_A_USERNAME và ZUIZUI_NV_A_PASSWORD để chạy case học viên.');
     await useRolePage(browser, account, use);
   },
   managerPage: async ({ browser, serviceWorkers }, use, testInfo) => {
     const account = roleEnvironmentAccount(nvB);
     testInfo.skip(!account.username || !account.password,
       'Cần ZUIZUI_NV_B_USERNAME và ZUIZUI_NV_B_PASSWORD để chạy case quản lý lớp không phải admin.');
+    testInfo.skip(!b9Control, 'Cần fixture QA feed cho lớp AITEST B9 của NV-B.');
     await useRolePage(browser, account, use, { serviceWorkers });
   },
 });
@@ -632,6 +632,24 @@ function withFixture(value, reason, title, details, body) {
 function scheduleCase(id, title, details, body) {
   withFixture(caseFixture(id), `Cần fixture QA dành cho ${id}`, title, details, body);
 }
+
+test.describe('LnD quyền quản lý lớp của NV-B', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('NV-B đọc lịch lớp AITEST B9', { tag: readTags, annotation: checklist(
+    'Mở Quản lý lớp học và kiểm tra tab Tất cả',
+    'Mở lớp AITEST B9 và kiểm tra lịch đã công bố và lịch trong drawer',
+  ) }, async ({ managerPage }) => {
+    const classes = new ClassManagementPage(managerPage);
+    await classes.open();
+    await expect(classes.content.getByText('Tất cả', { exact: true })).toBeVisible();
+    await classes.openClass(b9Control.targetClass);
+    await classes.showGeneralInfo();
+    const baseline = b9Control.existingTime;
+    await expect(classes.publishedLesson(baseline.dayLabel, timeRange(baseline))).toBeVisible();
+    const editor = await classes.openScheduleEditor({ viaMenu: true });
+    await expect(editor.lesson(baseline)).toBeVisible();
+  });
+});
 
 test.describe('LnD E2 kiểm tra trùng lịch học viên', () => {
   test.skip(!fixturePath, 'Cần fixture QA qua LND_DUPLICATE_SCHEDULE_FIXTURE');

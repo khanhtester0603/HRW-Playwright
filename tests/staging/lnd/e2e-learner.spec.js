@@ -107,10 +107,14 @@ async function closeRatingPopupWithoutSubmit(page) {
   let ratingRequests = 0;
   const count = request => { if (request.url().includes('/lnd/rating/')) ratingRequests += 1; };
   page.on('request', count);
-  await popup.getByRole('button', { name: 'Đóng', exact: true }).click();
-  await expect(popup).toBeHidden();
-  await page.waitForTimeout(1_000);
-  page.off('request', count);
+  try {
+    await popup.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await expect(popup).toBeHidden();
+    await expect(examStat(page, 'Điểm đạt được')).toContainText('0/100');
+    await expect(page.getByText('Thi lại', { exact: true })).toBeVisible();
+  } finally {
+    page.off('request', count);
+  }
   expect(ratingRequests, 'F3: đóng popup không gửi đánh giá').toBe(0);
 }
 
@@ -257,8 +261,6 @@ test.describe.serial('LnD luồng học viên E2E', { tag: ['@lnd', '@persistent
       expect.soft(result, 'Modal kết quả lần 1').toMatch(/50 ĐIỂM/i);
       await closeRatingPopupWithoutSubmit(page);
       testInfo.annotations.push({ type: 'F3', description: 'Popup đánh giá đóng được bằng "Đóng" (hoặc X) mà không gửi' });
-      await expect(examStat(page, 'Điểm đạt được')).toContainText('0/100');
-      await expect(page.getByText('Thi lại', { exact: true })).toBeVisible();
     });
 
     if (!fromRetake) await test.step('Lượt học sau lần 1: Đã hoàn thành, Không đạt', async () => {

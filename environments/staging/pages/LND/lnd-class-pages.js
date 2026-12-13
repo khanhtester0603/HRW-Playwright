@@ -155,6 +155,7 @@ class ClassCreationPage {
     await expect(button(this.content, action)).toBeVisible();
   }
 
+  // Unused by the staging specs. The create-wizard form is unverified.
   async addSession(session) {
     await addClassSession(this.page, this.content, session);
   }
@@ -165,7 +166,7 @@ class ClassCreationPage {
   }
 }
 
-// The add form in the class creation wizard has yet to be checked against the DOM.
+// Unused create-wizard helper. Its dialog and controls still need staging verification.
 async function addClassSession(page, scope, { subject, date, start, end }) {
   await button(scope, 'Thêm tiết học').click();
   const form = namedDialog(page, 'Thêm tiết học');
@@ -201,6 +202,7 @@ async function selectLessonDate(page, drawer, date) {
     await button(calendar, step > 0 ? 'Next Month' : 'Previous Month').click();
     await expect(heading).toHaveText(monthLabel(index + step));
   }
+  // Verified on staging on 13/12/2026: the E2 date gridcell has aria-label "Tue Dec 15 2026".
   await calendar.getByRole('gridcell', { name: target.toDateString(), exact: true }).click();
 }
 
@@ -264,6 +266,7 @@ class EditLessonDrawer {
     await expect(this.end).toHaveValue(end);
   }
 
+  // The E2 time-menu option selector still needs staging verification.
   async setTime(session) {
     for (const [picker, value] of [[this.startPicker, session.start], [this.endPicker, session.end]]) {
       await timeInput(picker).click();

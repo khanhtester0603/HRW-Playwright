@@ -51,7 +51,6 @@ async function openCreateSubject(page) {
   const textboxes = main(page).getByRole('textbox');
   await expect(page.getByRole('textbox', { name: 'Nhập mã môn học' })).toBeVisible();
   await expect(textboxes.nth(2), 'Ô Người phụ trách đã được điền mặc định').toHaveValue(/\S/, { timeout: 30_000 });
-  await page.waitForTimeout(1_000);
 }
 
 // Nhập Mã + Tên để hệ thống tự lưu nháp. Trả về id môn mới (từ response lnd/subject/post).
@@ -64,7 +63,8 @@ async function createDraftSubject(page, { code, name }) {
   const id = (await response.json())?.data?.lndSubject?.id;
   expect(id, 'API lnd/subject/post trả về id môn học').toBeTruthy();
   await expect(page).toHaveURL(new RegExp(`/lnd/edit/${id}`));
-  await page.waitForTimeout(1_500);
+  // Nút Xóa xuất hiện khi form đã chuyển sang môn nháp vừa lưu.
+  await expect(page.getByRole('button', { name: 'Xóa', exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Nhập mã môn học' }), 'Mã môn học vẫn giữ sau khi tự lưu').toHaveValue(code);
   await expect(page.getByRole('textbox', { name: 'Nhập tên môn học' })).toHaveValue(name);
   return id;
@@ -109,13 +109,14 @@ async function contentItemActionTooltips(page, name) {
   const visibleTooltip = async () => (await page.getByRole('tooltip').allInnerTexts()).map(t => t.trim()).filter(Boolean).pop() || '';
   const tips = [];
   for (let i = 0; i < await buttons.count(); i++) {
-    const previous = tips[tips.length - 1] || '';
+    const previous = tips.at(-1);
+    await buttons.nth(i).hover();
+    let tooltip;
     await expect.poll(async () => {
-      await buttons.nth(i).hover();
-      await page.waitForTimeout(500);
-      return visibleTooltip();
-    }, { timeout: 15_000 }).not.toBe(previous); // tooltip mới khác tooltip của nút trước (lần đầu: khác rỗng)
-    tips.push(await visibleTooltip());
+      tooltip = await visibleTooltip();
+      return Boolean(tooltip) && tooltip !== previous;
+    }, { timeout: 15_000 }).toBe(true);
+    tips.push(tooltip);
   }
   return tips;
 }
@@ -152,7 +153,7 @@ async function addQuestionOfType(page, type) {
   const option = page.getByText(type, { exact: true });
   for (let attempt = 0; attempt < 3 && !await option.isVisible(); attempt++) {
     await page.getByText('Thêm câu hỏi', { exact: true }).click();
-    await page.waitForTimeout(500);
+    if (await option.waitFor({ state: 'visible', timeout: 1_000 }).then(() => true, () => false)) break;
   }
   await option.click();
 }
@@ -213,7 +214,6 @@ async function publishSubject(page) {
       await gotoLnd(page, `/lnd/edit/${id}?tab=2`);
       await expect(page.getByText('Thêm bài học', { exact: true })).toBeVisible({ timeout: 20_000 });
     }
-    await page.waitForTimeout(1_500);
     await expect(publish).toBeEnabled({ timeout: 20_000 });
     await publish.click();
     const confirm = page.getByRole('dialog').filter({ hasText: 'Xác nhận xuất bản môn học' });
@@ -239,8 +239,8 @@ async function deletePublishedSubject(page, id) {
   await confirm.getByRole('button', { name: /^(Xóa|Xoá)$/ }).click();
   expect((await deleted).ok(), 'API xoá môn học thành công').toBe(true);
   // Sau khi xoá, app tự chuyển trang: chờ xong để lệnh goto kế tiếp không bị chen ngang.
+  await expect(confirm).toBeHidden({ timeout: 15_000 });
   await page.waitForURL(url => !url.pathname.includes(`/lnd/manager/detail/${id}`), { timeout: 15_000 });
-  await page.waitForTimeout(1_500);
 }
 
 // Xoá môn nháp bằng nút "Xóa" ở /lnd/edit/:id (chỉ có khi môn chưa phát sinh lượt học).
@@ -261,12 +261,20 @@ async function cleanupLeftoverTempSubjects(page) {
   const removed = [];
   for (const query of ['AITEST-', 'AITEST Môn tạm']) {
     await searchSubjects(page, query);
-    await page.waitForTimeout(2_000);
-    const rows = await page.getByRole('row').evaluateAll(trs => trs.map(tr => {
-      const cells = [...tr.querySelectorAll('td')].map(td => td.innerText.trim());
-      const href = tr.querySelector('a[href]')?.getAttribute('href') || '';
-      return { code: cells[0] || '', name: (cells[1] || '').split('\n')[0], href };
-    }));
+    const empty = main(page).getByText('Không tìm thấy môn học nào', { exact: true });
+    const searchText = query.toLowerCase();
+    let rows;
+    // Chờ bảng hiển thị các dòng khớp mã/tên đang tìm, hoặc thông báo không có kết quả.
+    await expect(async () => {
+      rows = await main(page).getByRole('row').evaluateAll(trs => trs.flatMap(tr => {
+        const cells = [...tr.querySelectorAll('td')].map(td => td.innerText.trim());
+        const href = tr.querySelector('a[href^="/lnd/"]')?.getAttribute('href');
+        return href ? [{ code: cells[0] || '', name: (cells[1] || '').split('\n')[0], href }] : [];
+      }));
+      if (!rows.length) await expect(empty).toBeVisible({ timeout: 1_000 });
+      expect(rows.every(({ code, name }) => [code, name].some(value => value.toLowerCase().includes(searchText))),
+        `Kết quả tìm môn học theo ${query}`).toBe(true);
+    }).toPass({ timeout: 20_000 });
     for (const row of rows) {
       const match = TEMP_SUBJECT.leftoverCode.test(row.code) || TEMP_SUBJECT.leftoverName.test(row.name);
       const draftId = row.href.match(/^\/lnd\/edit\/([0-9a-f]{24})/)?.[1];
@@ -326,9 +334,8 @@ async function pickEmployee(page, opener, employeeCode) {
   await searched;
   const item = page.locator('.hrv-popover:visible').getByText(employeeCode);
   // Popover đôi khi đóng trong lúc tìm: bấm lại ô để mở danh sách kết quả.
-  if (!await item.isVisible().catch(() => false)) {
-    await page.waitForTimeout(1_000);
-    if (!await item.isVisible().catch(() => false)) await opener.click();
+  if (!await item.waitFor({ state: 'visible', timeout: 1_000 }).then(() => true, () => false)) {
+    await opener.click();
   }
   await expect(item).toHaveCount(1, { timeout: 15_000 });
   await item.click();
