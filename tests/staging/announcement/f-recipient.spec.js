@@ -36,6 +36,7 @@ test.describe.serial('Đọc thông báo (NHAN)', () => {
     const ui = list.rowByTitle(data.name);
     await expect(ui).toHaveClass(/announcement-row--not-read/);
     const r = A.listRow(ui);
+    await r.expectColumns();
     await expect(r.code).toHaveText(data.code);
     await expect(r.issuer).toHaveText(ISSUER.name);
     await expect(r.type).toHaveText(TYPES.T1.name);
@@ -293,7 +294,7 @@ test('ANN-F14 "Xem chi tiết người đã đọc"', TAG, async ({ as }) => {
   const dialog = page.locator('.modal.show[role=dialog], .hrv-popover:visible').last();
   const shown = Boolean(opened) || await dialog.waitFor({ timeout: 8_000 }).then(() => true).catch(() => false);
   if (!shown) F.note('Bug', 'Bấm "Xem chi tiết người đã đọc" không mở popup/trang danh sách');
-  else F.note('Quan sát', `Mở: ${opened ? opened.url() : (await dialog.innerText()).replace(/\s+/g, ' ').slice(0, 200)}`);
+  else F.note('Quan sát', `Mở: ${opened ? `trang mới ${new URL(opened.url()).pathname.replace(/\d{3,}|[0-9a-f]{24}/g, ':id')}` : `hộp thoại, ${await dialog.locator('tbody tr, li').count()} dòng`}`);
   expect(shown).toBe(true);
 });
 

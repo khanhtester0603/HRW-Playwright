@@ -331,7 +331,11 @@ test('ANN-A12 Loại cho thêm người nhận/CC (T1): thêm NGOAI và D2B, lư
   }
 });
 
-test('ANN-A13 Sửa loại đã được dùng (isTypeUsed)', F.caseDetails(TAG, { cxn: 'Q15 — Các trường được sửa trên loại đã dùng' }), async ({ as }) => {
+// Lỗi đã biết (13/12/2026): API trả isTypeUsed=false dù T1 đã có thông báo dùng → ca đỏ có chủ đích, giữ assert đúng kỳ vọng.
+test('ANN-A13 Sửa loại đã được dùng (isTypeUsed)', F.caseDetails(TAG, {
+  issue: 'Q15 — API chi tiết loại trả isTypeUsed=false dù loại T1 đã được dùng (các trường không bị khóa khi sửa)',
+  cxn: 'Q15 — Các trường được sửa trên loại đã dùng',
+}), async ({ as }) => {
   const { page } = await as('admin');
   const form = await A.openTypeEdit(page, TYPES.T1.id);
   const detail = await typeDetail(page, TYPES.T1.id);

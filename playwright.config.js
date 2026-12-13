@@ -4,7 +4,9 @@ const platformRun = process.env.HRW_PLATFORM_RUN;
 
 module.exports = defineConfig({
   testDir: './tests',
-  // Chỉ hoạt động khi lượt có chạy spec Thông báo (ANN_RUN + nhật ký .aitest-logs): in kế hoạch dọn AITEST.
+  // Chạy sau mọi lệnh/project, nhưng chỉ làm việc khi worker của CHÍNH runner này đã chạy ca Thông báo (marker
+  // .aitest-logs/announcement-runner-<PID>.json) hoặc khi đặt tường minh ANN_CLEANUP_RUN = ANN_RUN; các bộ khác
+  // (shift, lnd, --list) không kích hoạt. Mặc định chỉ in kế hoạch dọn AITEST, ANN_CLEANUP_APPLY=1 mới xoá.
   globalTeardown: './fixtures/announcement-teardown.js',
   ...(platformRun && { outputDir: process.env.HRW_TEST_OUTPUT }),
   reporter: platformRun

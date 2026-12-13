@@ -50,7 +50,9 @@ function listPage(page) {
 
 // Ô theo cột: vị trí cột lấy từ <thead> của chính bảng (XPath đếm th đứng trước th có nhãn), không cố định nth().
 // Hai cột không nhãn (☆ và 📎) có class table-header--checkbox: lấy theo thứ tự của class đó.
-const headerIndex = th => `count(ancestor::table[1]/thead/tr/th[${th}]/preceding-sibling::th) + 1`;
+// Không tìm thấy th có nhãn thì chỉ số = 0 (td[0] không khớp gì): locator báo lỗi thay vì lặng lẽ lấy cột 1.
+const headerTh = th => `ancestor::table[1]/thead/tr/th[${th}]`;
+const headerIndex = th => `(count(${headerTh(th)}/preceding-sibling::th) + 1) * number(boolean(${headerTh(th)}))`;
 const cellByHeader = (row, label) => row.locator(`xpath=./td[${headerIndex(`normalize-space(.)="${label}"`)}]`);
 const cellByCheckboxHeader = (row, n) => row.locator(`xpath=./td[${headerIndex(`contains(@class,"table-header--checkbox")][${n}`)}]`);
 
@@ -68,6 +70,16 @@ function listRow(row) {
     attachment: cellByCheckboxHeader(row, 2).locator('svg'),
     time: cellByHeader(row, 'Thời gian'),
     link: code.getByRole('link'),
+    // Kiểm mọi cột có nhãn đều tìm thấy trong <thead> (chỉ số > 0) trước khi đọc ô theo cột.
+    expectColumns: async () => {
+      await expect(row).toHaveCount(1);
+      const indexes = await row.evaluate((tr, labels) => Object.fromEntries(labels.map(label => {
+        const ths = [...(tr.closest('table')?.querySelectorAll('thead tr th') || [])];
+        return [label, ths.findIndex(th => th.textContent.replace(/\s+/g, ' ').trim() === label) + 1];
+      })), listColumns);
+      for (const [label, index] of Object.entries(indexes)) expect(index, `Cột "${label}" có trong thead (chỉ số > 0)`).toBeGreaterThan(0);
+      return indexes;
+    },
   };
 }
 

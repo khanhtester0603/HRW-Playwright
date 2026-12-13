@@ -1,9 +1,25 @@
-const { mkdirSync, rmSync, existsSync } = require('node:fs');
+const { mkdirSync, rmSync, existsSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { dirname, join } = require('node:path');
 const { test: base, expect } = require('./platform-test');
 const { login } = require('../environments/staging/pages/login-page');
-const { ANN_BASE_URL, annAccount, missingAnnAccount } = require('./announcement-data');
+const {
+  ANN_BASE_URL, RUN, RUN_ERROR, LOG_DIR, runnerMarker, annAccount, missingAnnAccount,
+} = require('./announcement-data');
+
+// Cờ cho phép ghi dữ liệu AITEST lên staging. Script `npm run test:announcement` đặt sẵn ANN_ALLOW_WRITE=1;
+// chạy trực tiếp `npx playwright test ...` mà không đặt cờ thì mọi ca ghi bị skip, chỉ ca gắn @ann-readonly chạy.
+const ALLOW_WRITE = process.env.ANN_ALLOW_WRITE === '1';
+const READONLY_TAG = '@ann-readonly';
+
+// Ghi marker "runner này có chạy ca Thông báo" (một lần mỗi worker) để globalTeardown biết lượt nào cần dọn.
+let markerWritten = false;
+function markRunner() {
+  if (markerWritten) return;
+  mkdirSync(LOG_DIR, { recursive: true, mode: 0o700 });
+  writeFileSync(runnerMarker(process.ppid), JSON.stringify({ run: RUN, runnerPid: process.ppid, at: new Date().toISOString() }), { mode: 0o600 });
+  markerWritten = true;
+}
 
 // Đăng nhập theo vai trò (admin, tao, d1, d2, nhan, ngoai), mỗi vai trò một lần cho mỗi worker, lưu storageState
 // rồi dùng lại. Không lưu trace/ảnh/video để tránh lộ phiên. Mật khẩu đọc từ .env.zuizui.local.
@@ -78,7 +94,11 @@ const test = base.extend({
     }
   }, { scope: 'worker', timeout: 300_000 }],
   // as(role) → { page, api, hid }: trang mới trong context đã đăng nhập vai trò đó. Đóng khi test kết thúc.
-  as: async ({ browser, annAuth }, use) => {
+  as: async ({ browser, annAuth }, use, testInfo) => {
+    if (RUN_ERROR) throw new Error(RUN_ERROR);
+    testInfo.skip(!ALLOW_WRITE && !testInfo.tags.includes(READONLY_TAG),
+      'Ca ghi dữ liệu AITEST lên staging: đặt ANN_ALLOW_WRITE=1 (npm run test:announcement đã đặt sẵn) để chạy.');
+    markRunner();
     const contexts = [];
     const requireAccounts = (...roles) => {
       const missing = roles.flatMap(role => {

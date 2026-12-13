@@ -6,6 +6,8 @@ const X = require('../../../environments/staging/pages/ANNOUNCEMENT/announcement
 const { A } = F;
 const { TYPES, PEOPLE, ISSUER } = D;
 const TAG = { tag: ['@announcement', '@ann-gap'] };
+// I01–I08 chỉ đọc: chạy được khi không đặt ANN_ALLOW_WRITE=1 (xem fixtures/announcement-test.js).
+const TAG_RO = { tag: [...TAG.tag, '@ann-readonly'] };
 
 // I. Phần bổ sung so với docs/ANNOUNCEMENT/thong-bao.md (lượt announcement-gap, 13/12/2026): các màn / quy tắc
 // tài liệu khảo sát mô tả mà bộ ANN-A01..H04 chưa kiểm. Bảng khoảng trống: docs/announcement-gap.md.
@@ -24,7 +26,7 @@ async function cancelForm(page, cancelButton) {
   }
 }
 
-test('ANN-I01 Sidebar 3 mục và breadcrumb theo trang', TAG, async ({ as }) => {
+test('ANN-I01 Sidebar 3 mục và breadcrumb theo trang', TAG_RO, async ({ as }) => {
   const { page } = await as('admin');
   await A.gotoManagerList(page);
   const menu = A.sidebar(page);
@@ -45,7 +47,7 @@ test('ANN-I01 Sidebar 3 mục và breadcrumb theo trang', TAG, async ({ as }) =>
   await expect(X.breadcrumb(page).root.getByRole('link', { name: 'Danh sách thông báo', exact: true })).toHaveAttribute('href', '/announcements/manager/all');
 });
 
-test('ANN-I02 Dropdown tab Quản lý thông báo: 8 lựa chọn và route', TAG, async ({ as }) => {
+test('ANN-I02 Dropdown tab Quản lý thông báo: 8 lựa chọn và route', TAG_RO, async ({ as }) => {
   const { page } = await as('admin');
   await A.gotoManagerList(page);
   const list = A.listPage(page);
@@ -60,7 +62,7 @@ test('ANN-I02 Dropdown tab Quản lý thông báo: 8 lựa chọn và route', TA
   }
 });
 
-test('ANN-I03 Quản lý: Đã đọc + Chưa đọc = Tất cả (API danh sách)', F.caseDetails(TAG, { cxn: 'Q11 — Tổng tab Đã đọc/Chưa đọc so với Tất cả (phía quản lý)' }), async ({ as }) => {
+test('ANN-I03 Quản lý: Đã đọc + Chưa đọc = Tất cả (API danh sách)', F.caseDetails(TAG_RO, { cxn: 'Q11 — Tổng tab Đã đọc/Chưa đọc so với Tất cả (phía quản lý)' }), async ({ as }) => {
   const { page } = await as('admin');
   await A.gotoManagerList(page);
   const [all, read, unread] = [
@@ -70,11 +72,11 @@ test('ANN-I03 Quản lý: Đã đọc + Chưa đọc = Tất cả (API danh sác
   ];
   for (const r of [all, read, unread]) expect(r.status, 'API danh sách quản lý trả 200').toBe(200);
   F.note('Quan sát', `Tất cả=${all.total}, Đã đọc=${read.total}, Chưa đọc=${unread.total}`);
-  // Khảo sát 06/12: 241 + 238 = 479. Phía người nhận thì không bằng (F10).
-  expect(read.total + unread.total, 'Đã đọc + Chưa đọc = Tất cả').toBe(all.total);
+  // Khảo sát 06/12: 241 + 238 = 479. Phía người nhận thì không bằng (F10). Q11 chưa chốt: ghi Cần xác nhận, không fail cứng.
+  F.cxn(read.total + unread.total === all.total, `Đã đọc + Chưa đọc = ${read.total + unread.total}, Tất cả = ${all.total}`);
 });
 
-test('ANN-I04 Quản lý: nút Tạo thông báo và bộ lọc Trạng thái mặc định trống', TAG, async ({ as }) => {
+test('ANN-I04 Quản lý: nút Tạo thông báo và bộ lọc Trạng thái mặc định trống', TAG_RO, async ({ as }) => {
   const { page } = await as('admin');
   await A.gotoManagerList(page);
   const list = A.listPage(page);
@@ -93,7 +95,7 @@ test('ANN-I04 Quản lý: nút Tạo thông báo và bộ lọc Trạng thái m�
   await expect(A.createForm(page).requestApproval).toBeVisible({ timeout: 20_000 });
 });
 
-test('ANN-I05 Người nhận: bộ lọc Tình trạng = Chưa đọc', F.caseDetails(TAG, { cxn: 'Q23 — Lựa chọn của bộ lọc Tình trạng' }), async ({ as }) => {
+test('ANN-I05 Người nhận: bộ lọc Tình trạng = Chưa đọc', F.caseDetails(TAG_RO, { cxn: 'Q23 — Lựa chọn của bộ lọc Tình trạng' }), async ({ as }) => {
   const { page } = await as('nhan');
   await A.gotoRecipientList(page, 'Tất cả');
   await A.openFilter(page);
@@ -115,7 +117,7 @@ test('ANN-I05 Người nhận: bộ lọc Tình trạng = Chưa đọc', F.caseD
   if (items.length) await expect(A.listPage(page).readRows).toHaveCount(0);
 });
 
-test('ANN-I06 Bộ chọn đối tượng: cây 3 chế độ, gốc "Tất cả nhân viên"', TAG, async ({ as }) => {
+test('ANN-I06 Bộ chọn đối tượng: cây 3 chế độ, gốc "Tất cả nhân viên"', TAG_RO, async ({ as }) => {
   const { page } = await as('admin');
   await A.openCreateForm(page);
   const form = await A.chooseIssuerAndType(page, { issuer: ISSUER.name, type: TYPES.T1.name });
@@ -133,8 +135,8 @@ test('ANN-I06 Bộ chọn đối tượng: cây 3 chế độ, gốc "Tất cả
   expect((await tree.modeOptions.allInnerTexts()).map(t => t.trim())).toEqual(['Theo đơn vị', 'Theo vị trí công việc', 'Theo nơi làm việc']);
   await tree.mode.click();
   for (const mode of ['Theo vị trí công việc', 'Theo nơi làm việc']) {
-    const shown = await X.switchTreeMode(page, mode);
-    F.note('Quan sát', `Cây "${mode}": ${shown.slice(0, 200)}`);
+    await X.switchTreeMode(page, mode);
+    F.note('Quan sát', `Cây "${mode}": ${await tree.items.count()} mục`);
   }
   // Tìm theo mã NV trong cây (chế độ Theo đơn vị).
   await X.switchTreeMode(page, 'Theo đơn vị');
@@ -151,7 +153,7 @@ test('ANN-I06 Bộ chọn đối tượng: cây 3 chế độ, gốc "Tất cả
   expect(noCreateWrites(rec.writes), 'Mở cây rồi Hủy không gửi request tạo').toHaveLength(0);
 });
 
-test('ANN-I07 Form tạo loại: mặc định Đối tượng tạo, Trạng thái và popover chọn vị trí duyệt', TAG, async ({ as }) => {
+test('ANN-I07 Form tạo loại: mặc định Đối tượng tạo, Trạng thái và popover chọn vị trí duyệt', TAG_RO, async ({ as }) => {
   const { page } = await as('admin');
   const form = await A.openTypeCreate(page);
   const rec = F.recordWrites(page);
@@ -176,7 +178,7 @@ test('ANN-I07 Form tạo loại: mặc định Đối tượng tạo, Trạng th
   await round.popover.tab('Theo vị trí công việc').click();
   await expect(round.popover.tab('Theo vị trí công việc')).toHaveClass(/active/);
   await expect(round.popover.root.locator('li.combobox-user-group-list-item').first()).toBeVisible({ timeout: 15_000 }).catch(() => {});
-  F.note('Quan sát', `Tab Theo vị trí công việc: ${(await round.popover.root.innerText()).replace(/\s+/g, ' ').slice(0, 200)}`);
+  F.note('Quan sát', `Tab Theo vị trí công việc: ${await round.popover.root.locator('li.combobox-user-group-list-item').count()} vị trí`);
   await round.popover.close.click();
   await cancelForm(page, form.cancel);
   await expect(page).toHaveURL(url => !url.pathname.endsWith('/create'), { timeout: 15_000 });
@@ -185,7 +187,7 @@ test('ANN-I07 Form tạo loại: mặc định Đối tượng tạo, Trạng th
   expect(noCreateWrites(rec.writes), 'Hủy không gửi request tạo loại').toHaveLength(0);
 });
 
-test('ANN-I08 API đơn vị được ban hành (announcement_type/departments)', F.caseDetails(TAG, { cxn: 'Q24 — Người dùng thường lấy đơn vị ban hành từ endpoint nào' }), async ({ as }) => {
+test('ANN-I08 API đơn vị được ban hành (announcement_type/departments)', F.caseDetails(TAG_RO, { cxn: 'Q24 — Người dùng thường lấy đơn vị ban hành từ endpoint nào' }), async ({ as }) => {
   const admin = await as('admin');
   const res = await F.callApi(admin.page, 'GET', 'im_api/announcement_type/departments');
   expect(res.status).toBe(200);
@@ -197,12 +199,15 @@ test('ANN-I08 API đơn vị được ban hành (announcement_type/departments)'
   F.cxn(other.status === 403 || F.arrayOf(other.json).length === 0, `NHAN gọi departments: HTTP ${other.status}, ${F.arrayOf(other.json).length} đơn vị (test data: 403)`);
 });
 
-test.describe.serial('Chi tiết quản lý theo trạng thái (T1 AITEST)', () => {
+// I09 và I10 độc lập (mỗi ca tự tạo và tự dọn thông báo riêng): không cần serial.
+test.describe('Chi tiết quản lý theo trạng thái (T1 AITEST)', () => {
   test('ANN-I09 Chờ duyệt → Đã duyệt: nút header, Người liên quan, Thống kê', TAG, async ({ as }) => {
     as.requireAccounts('admin', 'd1', 'd2');
     const { page } = await as('admin');
-    const { id } = await F.createAnnouncement(page, { caseId: 'I09' });
+    // id lấy từ response tạo (onCreated) trước khi chờ toast: toast lỗi thì finally vẫn dọn được.
+    let id;
     try {
+      await F.createAnnouncement(page, { caseId: 'I09', onCreated: value => { id = value; } });
       await A.gotoManagerDetail(page, id);
       const detail = A.detailPage(page);
       // §5.2: Chờ duyệt (ADMIN) có Chỉnh sửa, Từ chối, Duyệt; Thống kê chỉ có khi đã duyệt.
@@ -226,14 +231,15 @@ test.describe.serial('Chi tiết quản lý theo trạng thái (T1 AITEST)', () 
       await expect(A.approvalRound(page, 1).approver).toContainText(PEOPLE.d1.name);
       await expect(A.approvalRound(page, 2).approver).toContainText(PEOPLE.d2.name);
     } finally {
-      F.note('Quan sát', `Dọn ${id}: ${await F.cleanup(page, id) ? 'đã xóa' : 'không xóa được'}`);
+      if (id) F.note('Quan sát', `Dọn ${id}: ${await F.cleanup(page, id) ? 'đã xóa' : 'không xóa được'}`);
     }
   });
 
   test('ANN-I10 Nháp: chi tiết quản lý không có Duyệt/Từ chối, không có Thống kê', F.caseDetails(TAG, { cxn: 'Q9 — Route chi tiết của nháp' }), async ({ as }) => {
     const { page } = await as('admin');
-    const { id } = await F.createAnnouncement(page, { caseId: 'I10', action: 'Lưu nháp' });
+    let id;
     try {
+      await F.createAnnouncement(page, { caseId: 'I10', action: 'Lưu nháp', onCreated: value => { id = value; } });
       await A.gotoAnnouncement(page, A.paths.managerDetail(id));
       const detail = A.detailPage(page);
       // Route này mở trang chi tiết (nút Chỉnh sửa) hoặc form sửa nháp (nút Yêu cầu duyệt): chờ một trong hai.
@@ -247,7 +253,7 @@ test.describe.serial('Chi tiết quản lý theo trạng thái (T1 AITEST)', () 
       const { data } = await F.readDetail(page, id);
       expect(data.status).toBe(1);
     } finally {
-      F.note('Quan sát', `Dọn nháp ${id}: ${await F.cleanup(page, id, { draft: true }) ? 'đã xóa' : 'không xóa được'}`);
+      if (id) F.note('Quan sát', `Dọn nháp ${id}: ${await F.cleanup(page, id, { draft: true }) ? 'đã xóa' : 'không xóa được'}`);
     }
   });
 });

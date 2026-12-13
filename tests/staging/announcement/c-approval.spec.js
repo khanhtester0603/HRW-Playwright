@@ -8,7 +8,7 @@ const TAG = { tag: ['@announcement', '@ann-approval'] };
 const REJECT_REASON = 'AITEST lý do từ chối';
 
 // C. Duyệt nhiều vòng [ĐTK]. Các luồng chạy tuần tự (mỗi describe một thông báo AITEST); dữ liệu cho nhóm D/E/F
-// lưu ở test-results/announcement-state-<RUN>.json.
+// lưu ở .aitest-logs/announcement-state-<RUN>.json (gitignore, không bị Playwright xoá đầu lượt như test-results).
 test.describe.configure({ timeout: 600_000 });
 
 const waiting = 'manager/approve/waiting';

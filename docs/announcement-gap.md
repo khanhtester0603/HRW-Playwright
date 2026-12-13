@@ -1,8 +1,8 @@
 # Thông báo (ANNOUNCEMENT): khoảng trống so với tài liệu khảo sát + sửa review A1–A20
 
 - Môi trường: chỉ staging `https://ic.zuizui.io`, org THL. Ngày: 13/12/2026.
-- Branch: `khanhtester0603/announcement-gap` (chưa commit, chưa push).
-- Tài liệu đối chiếu (chỉ đọc): `docs/ANNOUNCEMENT/thong-bao.md`, `test-cases-thong-bao.md`, `test-data-thong-bao.md` (thư mục `/Users/khanh/Documents/ChatGPT/HRW-Playwright`).
+- Branch: `khanhtester0603/announcement-gap` — PR #6, đã rebase lên `origin/main` sau khi PR #5 (SHIFT) merge; đã sửa review N1–N10 (mục 8).
+- Tài liệu đối chiếu (chỉ đọc, không nằm trong repo): `docs/ANNOUNCEMENT/thong-bao.md`, `docs/ANNOUNCEMENT/test-cases-thong-bao.md`, `docs/ANNOUNCEMENT/test-data-thong-bao.md` (đường dẫn tương đối tính từ thư mục gốc của repo chính).
 
 ## 0. Nền branch: cách đưa thay đổi của Codex sang
 
@@ -143,3 +143,21 @@ Sửa thêm trên file chung (do A1–A20; có thể xung đột khi gộp với
 | ANN-B19, C12, E13, G09 | Chờ owner/PO xác nhận quyền tạo thông báo của TAO (giữ nguyên skip của Codex) |
 | ANN-F15 | Thủ công: cần chờ 8:00 sáng hôm sau |
 | Khoảng trống #11–#16 (mục 1) | Không viết: bộ lọc Thời gian ban hành và Lịch sử "Xem thêm" cần chốt kỳ vọng / dữ liệu nhiều log; người nhận theo VTCV / nơi làm việc / đơn vị con chờ PO (Q10); nhắc 8:00 thủ công; định dạng popover gần nhất và màu badge giá trị thấp |
+
+## 8. Sửa review Emnis-Review 13/12 (N1–N10)
+
+| # | Nội dung | Cách sửa |
+|---|---|---|
+| N1 | A13 luôn đỏ vì `isTypeUsed=false` | Gắn `@bug` + annotation `issue` Q15, giữ assert `isTypeUsed=true` |
+| N2 | Ca ghi chạy được khi không chủ ý | Fixture `as` skip ca ghi nếu thiếu `ANN_ALLOW_WRITE=1` (chỉ ca `@ann-readonly`, I01–I08, chạy); `npm run test:announcement` đặt sẵn cờ |
+| N3 | globalTeardown chạy sau mọi lệnh/project | Chỉ làm việc khi có marker `.aitest-logs/announcement-runner-<PID runner>.json` do worker của chính runner ghi, hoặc `ANN_CLEANUP_RUN === ANN_RUN` |
+| N4 | `throw` khi nạp module nếu `ANN_RUN` sai | Không throw lúc nạp; fixture `as` báo lỗi `RUN_ERROR` |
+| N5 | I03 nhãn `cxn` nhưng fail cứng | Dùng `F.cxn` cho tổng Đã đọc + Chưa đọc |
+| N6 | I09/I10 `describe.serial` không cần | Bỏ serial |
+| N7 | I09/I10 mất id nếu toast lỗi | `createAnnouncement({ onCreated })` báo id trước khi chờ toast, `finally` dọn khi có id |
+| N8 | Đường dẫn tuyệt đối, trạng thái cũ | Mục đầu tài liệu này |
+| N9 | Chú thích state sai thư mục | `.aitest-logs/announcement-state-<RUN>.json` |
+| N10 | Cột không tìm thấy lặng lẽ thành cột 1 | XPath trả chỉ số 0 khi thiếu th; `listRow().expectColumns()` assert chỉ số > 0 (dùng ở F02) |
+| A15 | Còn đính `innerText` vào ghi chú | F14, I06, I07 chỉ ghi đường dẫn / số lượng |
+
+Lệnh chạy: `npm run test:announcement` (đặt `ANN_ALLOW_WRITE=1`). `npm test` loại `@shift` và `@announcement`.

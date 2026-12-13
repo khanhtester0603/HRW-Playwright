@@ -101,8 +101,9 @@ function cxn(ok, description) {
 }
 
 // Tạo thông báo qua form. action: 'Lưu nháp' | 'Yêu cầu duyệt'. Trả về { id, data }.
+// onCreated(id): gọi ngay khi có id từ response tạo (trước bước chờ toast).
 async function createAnnouncement(page, {
-  caseId, type = 'T1', name = title(caseId), body = content(), action = 'Yêu cầu duyệt', prepare,
+  caseId, type = 'T1', name = title(caseId), body = content(), action = 'Yêu cầu duyệt', prepare, onCreated,
 } = {}) {
   await A.openCreateForm(page);
   await A.chooseIssuerAndType(page, { issuer: ISSUER.name, type: TYPES[type].name });
@@ -115,6 +116,8 @@ async function createAnnouncement(page, {
   const id = json?.data?.id;
   expect(id, 'API trả về id thông báo').toBeTruthy();
   track({ kind: 'announcement', caseId, id, name, type, action });
+  // Báo id cho caller trước khi chờ toast: toast không hiện thì caller vẫn dọn được bản ghi vừa tạo.
+  if (onCreated) onCreated(id);
   await expect(A.feedback(page).toast.filter({ hasText: /thành công/ }).first()).toBeVisible({ timeout: 15_000 });
   return { id, data: json.data, name };
 }

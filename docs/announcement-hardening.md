@@ -7,9 +7,9 @@ npx playwright test tests/staging/announcement --project=staging --workers=1 --r
 ANN_RUN=$(date +%Y%m%d%H%M) npm run test:announcement
 ```
 
-`npm test` không chạy ca `@announcement` (ghi lên staging); dùng `npm run test:announcement` (một worker, không retry, bỏ `@persistent`). B07, B08, B14, B15 và A06 chặn request tạo ở trình duyệt nên không tạo bản ghi thiếu tên AITEST. H01 chỉ đọc (góc nhìn quản lý) một thông báo có sẵn ngoài lượt AITEST.
+`npm test` không chạy ca `@announcement` (ghi lên staging); dùng `npm run test:announcement` (một worker, không retry, bỏ `@persistent`, đặt sẵn `ANN_ALLOW_WRITE=1`). Chạy trực tiếp `npx playwright test` mà không có `ANN_ALLOW_WRITE=1` thì fixture `as` skip mọi ca ghi, chỉ ca `@ann-readonly` (I01–I08) chạy. B07, B08, B14, B15 và A06 chặn request tạo ở trình duyệt nên không tạo bản ghi thiếu tên AITEST. H01 chỉ đọc (góc nhìn quản lý) một thông báo có sẵn ngoài lượt AITEST.
 
-Sau mỗi lượt có spec Thông báo, `globalTeardown` (`fixtures/announcement-teardown.js`) in kế hoạch dọn của RUN đó (chỉ báo cáo); đặt `ANN_CLEANUP_APPLY=1` để dọn luôn. Trạng thái dùng chung giữa các case lưu ở `.aitest-logs/announcement-state-<RUN>.json`; storageState đăng nhập lưu trong thư mục tạm của hệ điều hành.
+Sau mỗi lượt mà worker của chính runner đó đã chạy ca Thông báo (marker `.aitest-logs/announcement-runner-<PID>.json`), hoặc khi đặt tường minh `ANN_CLEANUP_RUN` trùng `ANN_RUN`, `globalTeardown` (`fixtures/announcement-teardown.js`) in kế hoạch dọn của RUN đó (chỉ báo cáo); lệnh của bộ khác (shift, lnd, `--list`) không kích hoạt; đặt `ANN_CLEANUP_APPLY=1` để dọn luôn. Trạng thái dùng chung giữa các case lưu ở `.aitest-logs/announcement-state-<RUN>.json`; storageState đăng nhập lưu trong thư mục tạm của hệ điều hành.
 
 Cấu hình tài khoản qua môi trường hoặc `.env.zuizui.local`. Dùng `ZUIZUI_ANN_D1_USERNAME`, `ZUIZUI_ANN_D1_PASSWORD`, `ZUIZUI_ANN_D1_COMPANY` và các biến `ZUIZUI_ANN_D2_*` tương ứng để ghi đè riêng từng vòng. Hai vai trò dùng mã nhân viên cố định và `ZUIZUI_AITEST_PASSWORD` nếu chưa đặt giá trị ghi đè tương ứng. Test bỏ qua vai trò chưa đủ cấu hình và ghi tên biến còn thiếu vào kết quả.
 
