@@ -124,10 +124,23 @@ test.describe('SHIFT-R05 · NV vào trang quản lý phải bị chặn', TAG, (
     const r = route(key);
     test(`SHIFT-R05 · NV → ${r.path} chuyển /permission, không hiện nút thao tác [SHIFT-BUG-01]`, async ({ employeePage: page }) => {
       await gotoShift(page, r.path);
-      // Chờ trang render xong (tiêu đề) trước khi kiểm nút, thay cho chờ cố định.
-      await expect(pageTitle(page)).toHaveText(r.title, { timeout: 20_000 });
-      // Từ đây là phần lỗi đã biết: lỗi ở bước mở trang phía trên vẫn làm test fail thật.
-      test.fail(true, 'SHIFT-BUG-01: trang quản lý vẫn mở cho NV (chỉ báo toast), nút thao tác vẫn hiện.');
+      // Chờ một trong hai trạng thái: trang quản lý render xong (tiêu đề) HOẶC đã bị chuyển sang /permission.
+      // Không chờ cố định; không ép tiêu đề trước, để khi SHIFT-BUG-01 được sửa test không đỏ sai chỗ.
+      let landed;
+      await expect(async () => {
+        if (new URL(page.url()).pathname === '/permission') { landed = 'permission'; return; }
+        await expect(pageTitle(page)).toHaveText(r.title, { timeout: 1_000 });
+        landed = 'manager';
+      }, `Mở ${r.path}: hiện tiêu đề "${r.title}" hoặc chuyển /permission`).toPass({ timeout: 20_000 });
+      if (landed === 'manager') {
+        // Trang quản lý thật sự mở cho NV: lỗi đã biết. Lỗi ở bước mở trang phía trên vẫn làm test fail thật.
+        test.fail(true, 'SHIFT-BUG-01: trang quản lý vẫn mở cho NV (chỉ báo toast), nút thao tác vẫn hiện.');
+      } else {
+        test.info().annotations.push({
+          type: 'note',
+          description: 'SHIFT-BUG-01 có vẻ đã được sửa: NV bị chuyển sang /permission. Cân nhắc cập nhật danh sách lỗi đã biết.',
+        });
+      }
       for (const name of buttons) {
         await expect.soft(page.getByRole('button', { name, exact: true }), `Không hiện nút ${name}`).toBeHidden();
       }

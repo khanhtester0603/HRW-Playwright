@@ -57,8 +57,8 @@ const READ_ONLY_ALLOWLIST = Object.freeze([
 
 // Request không phải GET ngoài /call/** được phép: hạ tầng Cloudflare và luồng đăng nhập OIDC (không ghi dữ liệu nghiệp vụ).
 const INFRA_ALLOWLIST = Object.freeze([
-  /^https:\/\/[^/]*zuizui\.io\/cdn-cgi\//,
-  /^https:\/\/[^/]*zuizui\.io\/signin-oidc/,
+  /^https:\/\/(?:[^/]+\.)?zuizui\.io\/cdn-cgi\//,
+  /^https:\/\/(?:[^/]+\.)?zuizui\.io\/signin-oidc/,
   /^https:\/\/id\.zuizui\.io\/connect\//,
 ]);
 
