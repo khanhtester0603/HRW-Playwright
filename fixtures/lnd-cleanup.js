@@ -125,7 +125,7 @@ async function subjectIsGone(page, detailUrl) {
   if (response.status() === 404) return true;
   if (!response.ok()) return false;
   const payload = await response.json();
-  if (payload?.error) return true;
+  if (payload?.error) return false;
   if (!Object.hasOwn(payload ?? {}, 'data')) return false;
   const detail = payload.data && Object.hasOwn(payload.data, 'lndSubject')
     ? payload.data.lndSubject : payload.data;

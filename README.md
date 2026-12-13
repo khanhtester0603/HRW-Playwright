@@ -255,8 +255,9 @@ và đọc dữ liệu. Hãy chạy khi các lượt test LnD đã kết thúc.
 - Trong chế độ báo cáo, `numericDetailFields` chỉ liệt kê tên các trường
   kiểu số trong dữ liệu chi tiết của môn loại `C` đã xuất bản.
 - Công cụ chỉ báo `deleted` khi DELETE thành công, phản hồi không chứa
-  lỗi và API chi tiết đọc lại theo cùng ID trả về HTTP 404, báo lỗi trong
-  nội dung phản hồi thành công hoặc trả dữ liệu rỗng.
+  lỗi và lần đọc lại chi tiết theo cùng ID trả về HTTP 404 hoặc phản hồi
+  thành công có dữ liệu chi tiết `null` hay rỗng và không chứa lỗi.
+  Phản hồi lỗi khác được báo là `unresolved` với lý do `deletion-unconfirmed`.
 
 | Nhóm | File | Tag | Ghi chú |
 | --- | --- | --- | --- |
