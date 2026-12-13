@@ -70,7 +70,7 @@ p { color: var(--muted); line-height: 1.55; font-size: 14px; }
 .suite-row:last-child { border-bottom: 0; }
 .suite-row strong { display: block; margin-bottom: 4px; font-size: 13px; }
 .tag { display: inline-block; padding: 4px 7px; border-radius: 5px; background: #f1edff; color: #5136bb; font: 11px ui-monospace, monospace; overflow-wrap: anywhere; }
-.suite-filters { display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 300px); gap: 12px; margin-bottom: 18px; }
+.suite-filters { display: grid; grid-template-columns: minmax(0, 19fr) minmax(0, 30fr); max-width: 502px; gap: 12px; margin-bottom: 18px; }
 .suite-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; }
 .suite-card { padding: 18px; display: grid; gap: 11px; }
 .suite-card h3 { margin: 0; font-size: 17px; letter-spacing: -.025em; }
@@ -92,7 +92,7 @@ label { display: grid; gap: 7px; color: var(--ink); font-size: 13px; font-weight
 .headed-option { display: flex; align-items: flex-start; margin: 12px 0; }
 .headed-option input { margin: 2px 0 0; }
 label small { color: var(--muted); font-weight: 400; }
-input:not([type=checkbox]), textarea, select { width: 100%; padding: 10px; border: 1px solid #d9d8e6; border-radius: 7px; background: #fff; color: var(--ink); }
+input:not([type=checkbox]), textarea, select, .combo-trigger { width: 100%; padding: 10px; border: 1px solid #d9d8e6; border-radius: 7px; background: #fff; color: var(--ink); }
 textarea { resize: vertical; }
 .form-error { margin: 0 0 12px; padding: 11px; background: #fbe9ef; color: #8c2344; border-radius: 7px; font-size: 13px; }
 .log { background: #17152a; color: #ddd8f8; min-height: 110px; max-height: 360px; overflow: auto; padding: 16px; margin: 0; font: 12px/1.65 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -128,9 +128,13 @@ dialog .actions { justify-content: flex-end; }
 
 .searchable-select { display: grid; gap: 7px; min-width: 0; }
 .combo-field { position: relative; }
-.combo-field input[role=combobox] { padding-right: 32px; }
+.suite-filters .combo-field { min-width: 0; }
+.combo-field input[role=combobox], .combo-trigger { padding-right: 32px; }
+.combo-trigger { display: block; text-align: left; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .combo-chevron { pointer-events: none; position: absolute; right: 14px; top: 15px; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
+.combo-trigger + .combo-chevron { right: 13px; top: 50%; transform: translateY(-65%) rotate(45deg); }
 .combo-menu { position: absolute; inset: calc(100% + 5px) 0 auto; z-index: 5; background: white; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 7px 16px #211f361c; max-height: 220px; overflow: auto; }
+.combo-trigger ~ .combo-menu { top: calc(100% + 7px); }
 .combo-menu [role=option] { padding: 9px 11px; font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
 .combo-menu [role=option]:hover, .combo-menu [role=option].active { background: #f0ebff; }
 .combo-menu [aria-selected=true] { color: var(--accent); font-weight: 700; }

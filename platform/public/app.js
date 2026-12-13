@@ -87,7 +87,8 @@ const suiteOptions = suite => [
 ].filter(Boolean).join(' · ');
 const metric = (icon, value, title) => `<div class="metric"><span class="metric-icon" aria-hidden="true">${icon}</span><strong>${e(value)}</strong><small>${e(title)}</small></div>`;
 const option = (value, title) => `<option value="${e(value)}">${e(title)}</option>`;
-suiteForm.elements.module.innerHTML = Object.entries(suiteModules).map(([value, title]) => option(value, title)).join('');
+suiteForm.elements.module.insertAdjacentHTML('beforeend',
+  Object.entries(suiteModules).map(([value, title]) => option(value, title)).join(''));
 
 function table(headers, rows) {
   return `<div class="table-scroll"><table><thead><tr>${headers.map(title => '<th scope="col">' + e(title) + '</th>').join('')}</tr></thead><tbody>${rows.map(cells => '<tr>' + cells.map(cell => '<td>' + cell + '</td>').join('') + '</tr>').join('')}</tbody></table></div>`;
@@ -220,6 +221,109 @@ function bindCombobox(container, initialValue) {
   commit(selected);
 }
 
+function filterCombobox(id, label) {
+  return `<div class="searchable-select">
+    <label id="${id}-label" for="${id}">${label}</label>
+    <div class="combo-field">
+      <button type="button" class="combo-trigger" id="${id}" role="combobox"
+        aria-labelledby="${id}-label" aria-expanded="false" aria-controls="${id}-options"></button>
+      <span class="combo-chevron" aria-hidden="true"></span>
+      <div class="combo-menu" id="${id}-options" role="listbox" aria-labelledby="${id}-label" hidden></div>
+    </div>
+  </div>`;
+}
+
+function bindFilterCombobox(trigger, onChange) {
+  const list = trigger.parentElement.querySelector('[role="listbox"]');
+  let items;
+  let selected;
+  let active;
+
+  function close() {
+    list.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.removeAttribute('aria-activedescendant');
+    list.children[active]?.classList.remove('active');
+    active = undefined;
+  }
+
+  function select(index) {
+    list.children[selected]?.setAttribute('aria-selected', 'false');
+    selected = index;
+    list.children[index].setAttribute('aria-selected', 'true');
+    trigger.textContent = items[index].title;
+  }
+
+  function commit(index) {
+    close();
+    if (index === selected) return;
+    select(index);
+    onChange(items[index].value);
+  }
+
+  function highlight(index) {
+    list.children[active]?.classList.remove('active');
+    active = index;
+    const element = list.children[index];
+    element.classList.add('active');
+    trigger.setAttribute('aria-activedescendant', element.id);
+    element.scrollIntoView({ block: 'nearest' });
+  }
+
+  function open() {
+    trigger.focus({ preventScroll: true });
+    list.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    highlight(selected);
+  }
+
+  trigger.addEventListener('click', () => list.hidden ? open() : close());
+  trigger.addEventListener('blur', close);
+  trigger.addEventListener('keydown', event => {
+    switch (event.key) {
+      case 'Enter':
+      case ' ':
+        event.preventDefault();
+        if (list.hidden) open();
+        else commit(active);
+        break;
+      case 'ArrowDown':
+      case 'ArrowUp':
+        event.preventDefault();
+        if (list.hidden) open();
+        else highlight(event.key === 'ArrowDown' ? Math.min(active + 1, items.length - 1) : Math.max(active - 1, 0));
+        break;
+      case 'Escape':
+        if (!list.hidden) {
+          event.preventDefault();
+          close();
+        }
+        break;
+      case 'Tab':
+        if (!list.hidden) commit(active);
+        break;
+    }
+  });
+  list.addEventListener('mousedown', event => event.preventDefault());
+  list.addEventListener('click', event => {
+    const optionElement = event.target.closest('[role="option"]');
+    if (optionElement) commit(Number(optionElement.dataset.index));
+  });
+
+  return (options, value) => {
+    close();
+    items = options;
+    list.innerHTML = items.map((item, index) => `<div id="${trigger.id}-option-${index}" role="option"
+      aria-selected="false" data-index="${index}">${e(item.title)}</div>`).join('');
+    select(items.findIndex(item => item.value === value));
+  };
+}
+
+document.addEventListener('pointerdown', event => {
+  const openFilter = app.querySelector('.suite-filters [role="combobox"][aria-expanded="true"]');
+  if (openFilter && !openFilter.parentElement.contains(event.target)) openFilter.blur();
+});
+
 function filterableHistory(limit = 0) {
   return `<div class="form-grid history-filters">
     <label>Tìm trong lịch sử<input type="search" data-history-filter placeholder="Nhập mã build hoặc tên Test Script"></label>
@@ -298,15 +402,20 @@ function manageSuites() {
   app.innerHTML = head('Quản lý Test Script', 'Dùng tag Playwright để chọn các case trong mỗi Test Script.', '<button class="button primary" data-edit="">＋ Tạo Test Script</button>') +
     '<div id="manage-error" class="form-error" role="alert" hidden></div>' +
     `<div class="suite-filters">
-      <label>Môi trường<select id="suite-filter-environment">
-        ${Object.entries(environments).map(([value, { label }]) => option(value, label)).join('')}
-      </select></label>
-      <label>Module<select id="suite-filter-module"></select></label>
+      ${filterCombobox('suite-filter-environment', 'Môi trường')}
+      ${filterCombobox('suite-filter-module', 'Module')}
     </div><div id="suite-results"></div>`;
 
-  const environmentSelect = app.querySelector('#suite-filter-environment');
-  const moduleSelect = app.querySelector('#suite-filter-module');
   const results = app.querySelector('#suite-results');
+  const setEnvironmentOptions = bindFilterCombobox(app.querySelector('#suite-filter-environment'), environment => {
+    suiteFilters.environment = environment;
+    updateModules();
+  });
+  const setModuleOptions = bindFilterCombobox(app.querySelector('#suite-filter-module'), module => {
+    suiteFilters.module = module;
+    saveSuiteFilters();
+    showResults();
+  });
   let grouped;
   let modules;
 
@@ -322,23 +431,16 @@ function manageSuites() {
     modules = Object.keys(suiteModules).filter(module => grouped.has(module));
     if (!grouped.has(suiteFilters.module)) suiteFilters.module = allModules;
     const count = modules.reduce((total, module) => total + grouped.get(module).length, 0);
-    moduleSelect.innerHTML = option(allModules, `Tất cả module (${count})`) +
-      modules.map(module => option(module, `${suiteModules[module]} (${grouped.get(module).length})`)).join('');
-    moduleSelect.value = suiteFilters.module;
+    setModuleOptions([
+      { value: allModules, title: `Tất cả module (${count})` },
+      ...modules.map(value => ({ value, title: `${suiteModules[value]} (${grouped.get(value).length})` })),
+    ], suiteFilters.module);
     saveSuiteFilters();
     showResults();
   }
 
-  environmentSelect.value = suiteFilters.environment;
-  environmentSelect.onchange = () => {
-    suiteFilters.environment = environmentSelect.value;
-    updateModules();
-  };
-  moduleSelect.onchange = () => {
-    suiteFilters.module = moduleSelect.value;
-    saveSuiteFilters();
-    showResults();
-  };
+  setEnvironmentOptions(Object.entries(environments).map(([value, { label }]) => ({ value, title: label })),
+    suiteFilters.environment);
   updateModules();
 }
 
@@ -480,7 +582,9 @@ function openSuite(id) {
   document.querySelector('#dialog-title').textContent = editing ? 'Sửa Test Script' : 'Tạo Test Script';
   document.querySelector('#suite-error').hidden = true;
   suiteForm.reset();
-  suiteForm.elements.module.value = editing ? suiteModule(editing) : suiteModule(suiteFilters);
+  const module = editing ? suiteModule(editing) : suiteFilters.module;
+  // The prompt comes first and shares its empty value with the Unassigned option.
+  suiteForm.elements.module.selectedIndex = Object.keys(suiteModules).indexOf(module) + 1;
   suiteForm.elements.environment.value = editing?.environment || suiteFilters.environment;
   for (const name of ['name', 'tag', 'grepInvert', 'description']) suiteForm.elements[name].value = editing?.[name] || '';
   for (const name of ['workers', 'retries']) suiteForm.elements[name].value = editing?.[name] ?? '';
