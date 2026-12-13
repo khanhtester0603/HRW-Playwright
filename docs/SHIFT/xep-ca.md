@@ -458,4 +458,94 @@ Tất cả nằm dưới `https://hr.zuizui.io/call/hr_api/`.
 - **Không bật/tắt** công tắc nào; không kéo thả ca; không chọn gợi ý ca trong popup "Đã chia gần đây".
 - **Không mở:** các mục trong menu ⋮ của kỳ (AI, hàng loạt, Excel, sao chép…), **Duyệt theo điều kiện**, **Cấp mật khẩu mới / Cấp mật khẩu**, **Tạo và duyệt phiếu** làm thêm, **Nhập dữ liệu**. Không xuất dữ liệu.
 - **Chưa mở** form: thêm vị trí công việc, loại ca, khu vực, nghỉ giữa ca, API tham khảo, nhóm vị trí, trường phân loại, nhóm đổi ca, đơn vị chia ca, và các form "Chỉnh sửa" trong Cấu hình. Tab "Tạo ca mới" của Yêu cầu tạo công và tab "Đối tượng áp dụng" của nhóm quyền cũng chưa mở.
-- Chỉ xem bằng một tài khoản ADMIN. Chưa kiểm tra góc nhìn nhân viên thường hoặc cửa hàng trưởng.
+- Mục 1–9 chỉ xem bằng một tài khoản ADMIN. Góc nhìn quản lý đơn vị và nhân viên thường khảo sát bổ sung ngày 10/12/2026, xem mục 10.
+
+## 10. Góc nhìn theo vai trò (Admin / Quản lý đơn vị / Nhân viên)
+
+> **Nguồn:** khảo sát read-only ngày **10/12/2026** trên staging, org THL, bằng 3 tài khoản. Script chặn mọi request ghi tới `/call/` (trừ truy vấn đọc), không bấm nút ghi nào. Với mỗi role đã mở lần lượt 20 route ở mục 2, ghi URL cuối, nút hiển thị, sidebar khi mở rộng, và phản hồi API quyền.
+> Số liệu (Tuần 51, số NV…) là tại thời điểm khảo sát.
+
+### 10.1 Tài khoản test
+
+| Vai trò | Tài khoản | Đơn vị / VTCV | Quyền SXCC trả về (`shift_arrange/access/permission/me`) | Biến env hiện có |
+|---|---|---|---|---|
+| Admin | biến `ZUIZUI_USERNAME` | HRW_QC (13533) / QC Specialist | `permissions: []`, `departments`: toàn bộ đơn vị. Quyền đến từ `admin`, `hr_api.admin` trong `me/getpermission` | `ZUIZUI_USERNAME/PASSWORD` (role `default`) |
+| Quản lý đơn vị | HRW00945 – Nguyễn Văn AI Minh | DP-AITEST-1 (14208) / Cửa hàng trưởng (7172) | `managedDeptIds: [14208]`, `managedStoreIds: [14208]`, `permissions: []`, `isAllowManagerSettingNorm: false` | `ZUIZUI_AITEST_USERNAME/PASSWORD` (khối "Quản lý đơn vị DP-AITEST-1") |
+| Nhân viên | HRW00959 – Nguyễn Văn AI NV-A | DP-AITEST-1 (14208) / JOB-AITEST-1 (8214) | Tất cả mảng rỗng | Chưa có key riêng; mật khẩu ở `ZUIZUI_AITEST_EMPLOYEE_PASSWORD` |
+
+Cả 3 tài khoản đều có `sxcc.access`. Quản lý đơn vị ở đây là **quản lý trực tiếp** của DP-AITEST-1 (dữ liệu "Quản lý trực tiếp" của NV trong đơn vị là Minh), không có nhóm quyền SXCC nào ở mục 7.1.
+
+> ⚠️ `.env.zuizui.local` đang khai báo `ZUIZUI_AITEST_USERNAME/PASSWORD` **4 lần** (HRW00945, HRW00946, HRW00947, HRW00948). `parseEnv` lấy giá trị cuối, nên `accountForRole('aitest')` trả về **HRW00948**, không phải quản lý. Đề xuất khai báo key riêng: `ZUIZUI_SHIFT_MANAGER_USERNAME/PASSWORD` (= HRW00945) và `ZUIZUI_SHIFT_EMPLOYEE_USERNAME/PASSWORD` (= HRW00959), rồi gọi `accountForRole('shift_manager')`, `accountForRole('shift_employee')`.
+
+### 10.2 Sidebar theo vai trò
+
+| Nhóm menu | Admin | Quản lý đơn vị | Nhân viên |
+|---|---|---|---|
+| Cá nhân (7 mục, gồm **Đăng ký ca**) | Có | Có | Có |
+| Quản lý đơn vị | Có | **Không** | Không |
+| Thiết lập định biên | Có | Không | Không |
+| Báo cáo | Có | Không | Không |
+| Phân quyền, Cấu hình | Có | Không (link vẫn có trong DOM, bị ẩn) | Không (link vẫn có trong DOM, bị ẩn) |
+| Link "Vào kỳ chia ca Tuần N" | Có | **Không** | Không |
+
+Ngày 10/12, **Đăng ký ca** hiện trong sidebar của cả 3 role (khác ghi nhận ngày 04/12 ở mục 2 và 9.1 #4).
+
+### 10.3 Truy cập route theo vai trò (vào thẳng URL)
+
+Ký hiệu: ✅ mở được, có dữ liệu trong phạm vi; ⚪ mở được khung trang nhưng báo không phải quản lý / dữ liệu rỗng; ⛔ chuyển sang `/permission` "Bạn không có quyền truy cập"; ↩ chuyển về `/shift/calendar/employee`.
+
+| Route | Admin | Quản lý đơn vị | Nhân viên |
+|---|---|---|---|
+| `/shift/calendar/employee` | ✅ | ✅ (có thêm khối chấm công + cảnh báo IP/vị trí) | ✅ (như QLĐV) |
+| `/shift/calendar/store` | ✅ (dropdown Đơn vị, Xem lịch ngày/tuần) | ↩ | ↩ |
+| `/shift/register` | ✅ "Kỳ chia ca chưa mở" (Tuần 51) | ✅ như Admin | ✅ như Admin |
+| `/shift/me/overtime/list` | ✅ | ✅ | ✅ |
+| `/shift/ticket` (Phiếu đổi ca) | ✅ | ⛔ | ⛔ |
+| `/shift/me/leaves` | ✅ | ✅ | ✅ |
+| `/shift/incomes/report/me` | ✅ | ✅ | ✅ |
+| `/shift/campaign/list` | ✅ 157 đơn vị | ↩ (API `campaign/paging` vẫn trả 200) | ⛔ (API 403) |
+| `/shift/supervisor/employees` | ✅ 949 NV | ✅ 10 NV của DP-AITEST-1 | ⚪ "0 Nhân viên", API báo "Bạn không là quản lý của đơn vị nào." |
+| `/shift/supervisor/timekeepingsheet/V2` | ✅ (mặc định HRW_QC) | ✅ 9 NV DP-AITEST-1; nút Xuất dữ liệu, Duyệt theo điều kiện | ⚪ vẫn hiện nút **Xuất dữ liệu**, **Duyệt theo điều kiện**; toast "Bạn không là quản lý của đơn vị nào." |
+| `/shift/supervisor/leaves` | ✅ (mặc định HRW_QC) | ✅ (mặc định DP-AITEST-1, rỗng) | ⚪ bộ lọc Đơn vị = DP-AITEST-1; "Bạn không quản lý đơn vị nào cả" |
+| `/shift/supervisor/employeerequest` | ✅ | ✅ (rỗng) | ⛔ (API 403 "Bạn không phải quản lý trực tiếp của phòng ban nào.") |
+| `/shift/supervisor/passwordreset` | ✅ nút **Cấp mật khẩu mới**, **Cấp mật khẩu** | ✅ chỉ nút **Cấp mật khẩu mới** (rỗng) | ⚪ vẫn hiện nút **Cấp mật khẩu mới**; "Bạn không phải quản lý đơn vị nào" |
+| `/shift/supervisor/overtime/list` | ✅ | ✅ (0 phiếu) | ⛔ |
+| `/shift/normperiod/list` | ✅ | ⛔ | ⛔ |
+| `/shift/norm_group` | ✅ | ⛔ | ⛔ |
+| `/shift/report/department` | ✅ | ✅ (số liệu đơn vị mình, không có checkbox "Bao gồm số liệu đơn vị con") | ⛔ |
+| `/shift/report/workinghours/state` | ✅ | ⛔ (API 403) | ⛔ |
+| `/shift/permission/config` | ✅ | ⛔ | ⛔ |
+| `/shift/setting` | ✅ | ⛔ | ⛔ |
+
+### 10.4 Nhận xét và điểm cần xác nhận
+
+1. **Quản lý trực tiếp của cửa hàng chưa chắc là "quản lý đơn vị" của Xếp ca.** HRW00945 có `managedStoreIds: [14208]` nhưng không thấy nhóm menu Quản lý đơn vị, không có link vào kỳ, `/shift/campaign/list` bị đẩy về lịch cá nhân. Không thấy DP-AITEST-1 trong danh sách *Đơn vị chia ca* (Cấu hình chung) khi xem bằng Admin. Cần xác nhận điều kiện để quản lý thấy kỳ chia ca của đơn vị: đơn vị phải là *Đơn vị chia ca* (loại cửa hàng) hay cần nhóm quyền ở mục 7.1. *(suy luận, chưa kiểm chứng)*
+2. **Phiếu đổi ca bị chặn với QLĐV và NV** (`/shift/ticket` → `/permission`), trong khi nút **Đổi ca** vẫn hiện trên lịch cá nhân và cấu hình Đổi ca đang bật. Có thể cần đơn vị là đơn vị chia ca, hoặc là lỗi chặn route. Cần xác nhận.
+3. **Chặn route không nhất quán với Nhân viên.** 4 trang quản lý (Nhân viên, Duyệt công, Duyệt phép, Cấp lại mật khẩu) vẫn mở khung trang và nút thao tác, chỉ báo lỗi bằng toast; các trang quản lý khác chuyển `/permission`. Nghi lỗi phân quyền giao diện (nút **Cấp mật khẩu mới**, **Duyệt theo điều kiện**, **Xuất dữ liệu** hiện cho người không có quyền). Chưa bấm thử các nút này.
+4. **Lịch làm việc đơn vị** chỉ Admin mở được; QLĐV và NV bị chuyển về lịch cá nhân dù menu vẫn hiện mục này.
+5. **Phạm vi dữ liệu QLĐV** đúng với `managedDeptIds`: danh sách NV, Duyệt công, Duyệt phép, báo cáo giờ công chỉ trả về DP-AITEST-1.
+6. **Quyền cấp mật khẩu khác nhau:** Admin có 2 nút (Cấp mật khẩu mới, Cấp mật khẩu), QLĐV chỉ có Cấp mật khẩu mới.
+7. **Chi tiết kỳ Tuần 51 (đang mở thiết lập, Admin):** header hiện badge "Đang Thiết lập" và nút **Mở đăng ký**; chỉ có 3 tab (Thông tin chung, Xem theo kỳ, Xem theo ngày). Mục 5.2 mô tả 5 tab và nút Hoàn tất chia ca, vốn ghi từ kỳ khác. Bộ tab và nút phụ thuộc trạng thái kỳ/đơn vị, cần ghi rõ.
+
+### 10.5 Kịch bản test theo vai trò
+
+| ID | Vai trò | Kịch bản | Kết quả mong đợi | Loại |
+|---|---|---|---|---|
+| SHIFT-R01 | Admin | Mở rộng sidebar | Thấy đủ 6 nhóm + link "Vào kỳ chia ca Tuần N" | Đọc |
+| SHIFT-R02 | QLĐV | Mở rộng sidebar | Thấy nhóm Cá nhân; nhóm Quản lý đơn vị theo kết luận của 10.4 #1 | Đọc |
+| SHIFT-R03 | NV | Mở rộng sidebar | Chỉ thấy nhóm Cá nhân | Đọc |
+| SHIFT-R04 | QLĐV, NV | Vào thẳng 6 route Admin-only (`normperiod`, `norm_group`, `report/workinghours/state`, `permission/config`, `setting`, và `campaign/list` cho NV) | Chuyển `/permission`; API trả 403 | Đọc |
+| SHIFT-R05 | NV | Vào thẳng 4 route quản lý đang mở được (bảng 10.3, ⚪) | Kỳ vọng: chuyển `/permission`, không hiện nút thao tác. Hiện tại **Fail** (10.4 #3) | Đọc |
+| SHIFT-R06 | QLĐV | Danh sách NV, Duyệt công, Duyệt phép, Duyệt yêu cầu công phép | Chỉ có NV/phiếu thuộc `managedDeptIds`; dropdown Đơn vị không có đơn vị khác | Đọc |
+| SHIFT-R07 | QLĐV | Sửa query `departmentIds`/`departmentId` sang đơn vị khác (ví dụ 13533) trên API Duyệt công / Duyệt phép | API trả lỗi quyền hoặc rỗng, không lộ dữ liệu đơn vị khác | Đọc |
+| SHIFT-R08 | Admin | Duyệt công / Duyệt phép đổi đơn vị bất kỳ | Thấy dữ liệu mọi đơn vị | Đọc |
+| SHIFT-R09 | QLĐV | Mở kỳ chia ca của đơn vị mình (sau khi đơn vị là *Đơn vị chia ca*) | Dropdown đơn vị chỉ có đơn vị quản lý; có nút Hoàn tất chia ca / Chỉnh sửa | Đọc (cần chuẩn bị dữ liệu) |
+| SHIFT-R10 | QLĐV | Tạo ca cho NV trong kỳ, Hoàn tất chia ca | Ca hiện trên lịch cá nhân của NV đúng màu "Ca chưa chấm công" | **Ghi**, cần owner đồng ý |
+| SHIFT-R11 | NV | Lịch cá nhân, Đăng ký phép, Yêu cầu tạo công, Làm thêm, Nghỉ phép, Thu nhập | Mở được, chỉ thấy dữ liệu của mình | Đọc |
+| SHIFT-R12 | NV | Gửi phiếu đổi ca với NV cùng nhóm đổi ca | Phiếu vào tab "Tôi đổi"; QLĐV (cửa hàng trưởng) thấy ở "Tôi duyệt" | **Ghi**, phụ thuộc 10.4 #2 |
+| SHIFT-R13 | NV → QLĐV | NV gửi Yêu cầu tạo công; QLĐV duyệt ở *Duyệt yêu cầu công phép* | Phản ánh lên Duyệt công và Báo cáo giờ công theo đơn vị | **Ghi** |
+| SHIFT-R14 | QLĐV | Cấp lại mật khẩu | Chỉ có nút "Cấp mật khẩu mới"; danh sách chỉ NV đơn vị mình | Đọc (không bấm) |
+| SHIFT-R15 | Admin | Tạo nhóm quyền chỉ "Xem kỳ chia ca (tất cả đơn vị)", gán cho NV test | NV thấy Kỳ chia ca mọi đơn vị nhưng không có nút thiết lập | **Ghi** cấu hình, cần owner đồng ý |
+| SHIFT-R16 | QLĐV | Báo cáo giờ công theo đơn vị | Chỉ số liệu đơn vị mình; không có checkbox "Bao gồm số liệu đơn vị con" | Đọc |
+
+Các kịch bản **Ghi** chỉ chạy khi owner đồng ý từng lượt, dùng dữ liệu DP-AITEST.

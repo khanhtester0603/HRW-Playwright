@@ -1,0 +1,4 @@
+WRITE BLOCKED POST https://hr.zuizui.io/call/hr_api/searchindex {"type":1,"dataId":"14208","keywords":""}
+WRITE ALLOWED POST https://hr.zuizui.io/call/hr_api/anotherDepartmentSetting [{"departmentId":14208,"type":1}]
+WRITE ALLOWED POST https://hr.zuizui.io/call/hr_api/shift_arrange/setting/jobtitles [8214]
+RESP 200 POST https://hr.zuizui.io/call/hr_api/shift_arrange/setting/jobtitles {"error":false,"message":"","error_Code":null}

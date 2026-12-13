@@ -4,7 +4,7 @@
   },
   "name": "hrw-playwright",
   "scripts": {
-    "test": "playwright test --project=staging --grep-invert \"@zuizui|@lnd|@persistent\"",
+    "test": "playwright test --project=staging --grep-invert \"@zuizui|@lnd|@shift|@persistent\"",
     "test:smoke": "playwright test --project=staging --grep @smoke",
     "test:report": "playwright show-report",
     "start": "node platform/server.js",
@@ -13,7 +13,8 @@
     "test:tnb": "playwright test --project=production --grep @tnb --retries=0",
     "test:tnb:menu": "playwright test --project=production --grep @tnb-menu --workers=1",
     "test:lnd": "playwright test --project=staging tests/staging/lnd --grep @lnd --grep-invert @persistent",
-    "test:lnd:persistent": "playwright test --project=staging tests/staging/lnd --grep @persistent --workers=1"
+    "test:lnd:persistent": "playwright test --project=staging tests/staging/lnd --grep @persistent --workers=1",
+    "test:shift": "playwright test --project=staging tests/staging/shift --grep @shift --workers=1"
   },
   "private": true
 }

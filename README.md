@@ -243,6 +243,33 @@ Nếu một bước D2 bị lỗi giữa chừng, chạy tiếp trên đúng mô
 đến W-07). Thêm `LND_E2E_FROM=retake` nếu lượt học đã thi trượt lần 1 và cần
 chạy tiếp W-07 từ bước Thi lại.
 
+### Bộ test Xếp ca (SHIFT) staging
+
+Test nằm trong `tests/staging/shift/`, chạy trên `https://hr.zuizui.io` (đổi bằng
+`SHIFT_BASE_URL`; `ic.zuizui.io` không phục vụ route `/shift`). Page object ở
+`environments/staging/pages/SHIFT/`, dữ liệu và tài khoản ở `fixtures/shift-data.js`,
+fixture `fixtures/shift-test.js` (`adminPage`, `managerPage`, `employeePage`, `as(role)`).
+
+Tài khoản: Admin dùng role `default`. Quản lý đơn vị (hiện là HRW00945) và nhân viên (hiện là HRW00946)
+chỉ dùng `ZUIZUI_SHIFT_MANAGER_USERNAME/PASSWORD` và `ZUIZUI_SHIFT_EMPLOYEE_USERNAME/PASSWORD`
+(không dùng `ZUIZUI_AITEST_*` thay thế). Thiếu key thì test của vai trò đó tự skip.
+
+Toàn bộ bộ test hiện tại chỉ đọc (P1): fixture chặn mọi POST/PUT/DELETE tới `/call/**`
+trừ các truy vấn đọc đã xác minh (allowlist trong `fixtures/shift-data.js`). Lỗi đã biết
+gắn `test.fail` kèm mã `SHIFT-BUG-xx`.
+
+| Nhóm | File | Tag |
+| --- | --- | --- |
+| Điều hướng, phân quyền route | `a-navigation.spec.js` | `@shift-nav` |
+| Cá nhân (lịch, form, phiếu) | `b-personal.spec.js` | `@shift-personal` |
+| Kỳ chia ca | `c-campaign-read.spec.js` | `@shift-campaign` |
+| Quản lý đơn vị | `d-supervisor.spec.js` | `@shift-supervisor` |
+| Định biên, báo cáo | `e-norm-report.spec.js` | `@shift-norm-report` |
+| Phân quyền, cấu hình | `f-settings-read.spec.js` | `@shift-settings` |
+
+`npm test` không chạy SHIFT. Chạy riêng bằng `npm run test:shift` (1 worker; không chạy
+song song với bộ test khác dùng cùng tài khoản AITEST).
+
 
 ### Cấu trúc theo môi trường
 
