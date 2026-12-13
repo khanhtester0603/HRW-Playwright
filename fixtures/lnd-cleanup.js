@@ -28,7 +28,9 @@ function atStagingPath(page, path) {
 function isLoginRequest(url) {
   return (url.origin === loginOrigin && [
     '/account/login', '/account/selectorg', '/connect/authorize', '/connect/token',
-  ].includes(url.pathname)) || (url.origin === appOrigin && url.pathname === '/signin-oidc');
+  ].includes(url.pathname)) || (
+    (url.origin === appOrigin || url.origin === STAGING_ORIGIN) && url.pathname === '/signin-oidc'
+  );
 }
 
 // Both modes block writes during login, discovery and verification. Only the UI
