@@ -36,6 +36,7 @@ test.describe.serial('Đọc thông báo (NHAN)', () => {
     const ui = list.rowByTitle(data.name);
     await expect(ui).toHaveClass(/announcement-row--not-read/);
     const r = A.listRow(ui);
+    await r.expectColumns();
     await expect(r.code).toHaveText(data.code);
     await expect(r.issuer).toHaveText(ISSUER.name);
     await expect(r.type).toHaveText(TYPES.T1.name);
@@ -67,12 +68,11 @@ test.describe.serial('Đọc thông báo (NHAN)', () => {
     // Thống kê cập nhật sau đồng bộ: chờ tối đa 3 phút.
     const startedAt = Date.now();
     let after = before;
-    while (Date.now() - startedAt < 180_000) {
+    await expect.poll(async () => {
       await A.gotoManagerDetail(admin.page, id);
       after = await A.readStats(admin.page);
-      if (after.read === before.read + 1) break;
-      await admin.page.waitForTimeout(20_000);
-    }
+      return after.read;
+    }, { timeout: 180_000, intervals: [20_000] }).toBe(before.read + 1).catch(() => {});
     const waited = Math.round((Date.now() - startedAt) / 1000);
     const synced = after.read === before.read + 1 && after.unread === before.unread - 1;
     F.cxn(synced, `Thống kê trước ${JSON.stringify(before)}, sau ${JSON.stringify(after)}; chờ ${waited}s`);
@@ -145,7 +145,8 @@ test('ANN-F06 Tìm kiếm theo tiêu đề / mã', TAG, async ({ as }) => {
   F.note('Quan sát', `Chữ thường: ${lower.items.some(i => i.id === id)}; tìm "AITEST noi dung" (không dấu, theo nội dung): ${noAccent.items.some(i => i.id === id)}`);
 });
 
-test('ANN-F07 Bộ lọc 5 trường', TAG, async ({ as }) => {
+test('ANN-F07 Bộ lọc 5 trường', F.caseDetails(TAG, { issue: 'ANN-F07 — Đặt lại bộ lọc không khôi phục trạng thái mặc định' }), async ({ as }) => {
+  as.requireAccounts('nhan');
   await F.ensureApproved(as, 'unreadF', { caseId: 'F02' });
   const { page } = await as('nhan');
   await A.gotoRecipientList(page);
@@ -174,20 +175,23 @@ test('ANN-F07 Bộ lọc 5 trường', TAG, async ({ as }) => {
   const loaded = page.waitForResponse(r => /\/im_api\/announcements\/list\//.test(r.url()) && r.request().method() === 'POST', { timeout: 30_000 });
   await panel.apply.click();
   const items = F.arrayOf(await (await loaded).json());
-  F.note('Quan sát', `Áp dụng lọc: ${items.length} dòng; request lọc ${(await loaded).request().postData() || (await loaded).url().replace(/_hid=[^&]+/, '_hid=…')}`);
+  F.note('Quan sát', `Áp dụng lọc: ${items.length} dòng; đã chọn loại T1=${typeChosen}`);
+  // Không chọn được Loại thì case không kiểm đủ 5 trường: fail (soft) nhưng vẫn chạy tiếp phần Đặt lại.
+  expect.soft(typeChosen, 'Chọn được Loại = T1 trong bộ lọc').toBe(true);
   expect(items.length).toBeGreaterThan(0);
   expect(items.every(i => i.fromDepartmentId === ISSUER.id && (!typeChosen || i.typeId === TYPES.T1.id))).toBe(true);
   await expect(A.listPage(page).chips.first()).toBeVisible();
   await A.openFilter(page).catch(() => {});
+  const reloaded = page.waitForResponse(r => /\/im_api\/announcements\/list\//.test(r.url()) && r.request().method() === 'POST', { timeout: 10_000 }).catch(() => null);
   await panel.reset.click();
-  await page.waitForTimeout(1_500);
+  await reloaded;
   const afterReset = (await panel.status.value.innerText().catch(() => '')).replace(/\s+/g, ' ');
   F.note('Quan sát', `Trạng thái mặc định: "${defaultStatus}", sau Đặt lại: "${afterReset}"`);
   if (afterReset !== defaultStatus) F.note('Bug', `"Đặt lại bộ lọc" đưa Trạng thái về "${afterReset}" thay vì mặc định "${defaultStatus}"`);
   expect(afterReset).toBe(defaultStatus);
 });
 
-test('ANN-F08 Bộ lọc Trạng thái khi đổi dropdown tab [CXN]', TAG, async ({ as }) => {
+test('ANN-F08 Bộ lọc Trạng thái khi đổi dropdown tab', F.caseDetails(TAG, { cxn: 'Q12 — Đặt lại trạng thái khi đổi tab' }), async ({ as }) => {
   const { page } = await as('nhan');
   await A.gotoRecipientList(page);
   await A.openFilter(page);
@@ -209,6 +213,7 @@ test('ANN-F09 Phân trang', TAG, async ({ as }) => {
   F.note('Quan sát', `"${totalText}" ; API totalCount=${api.total}`);
   expect(totalText.replace(/\D+/g, '')).toBe(String(api.total));
   await expect(list.rows).toHaveCount(Math.min(20, api.total));
+  test.skip(api.total <= 20, `Chỉ có ${api.total} thông báo (≤ 20): không có trang 2 để kiểm phân trang`);
   await list.pagination.pageSizeButton.click();
   const option = page.locator('.hrv-pagination-dropdown--item, .hrv-pagination-dropdown li').filter({ hasText: /^\s*50\s*$/ }).first();
   if (await option.count()) {
@@ -220,7 +225,7 @@ test('ANN-F09 Phân trang', TAG, async ({ as }) => {
   await expect(list.pagination.activePage).toHaveText('2');
 });
 
-test('ANN-F10 So tổng các tab người nhận [CXN]', TAG, async ({ as }) => {
+test('ANN-F10 So tổng các tab người nhận', F.caseDetails(TAG, { cxn: 'Q11 — Tổng số thông báo đã đọc và chưa đọc' }), async ({ as }) => {
   const { page } = await as('nhan');
   const totals = {};
   for (const [name, path] of [['Tất cả', 'list/all'], ['Đã đọc', 'list/all/readed'], ['Chưa đọc', 'list/all/not_yet_readed']]) {
@@ -244,7 +249,7 @@ test('ANN-F12 CC nhận được TB', TAG, async ({ as }) => {
   const { page } = await as('admin');
   const res = await F.callApi(page, 'GET', `im_api/announcements/${id}/get_user?query=${encodeURIComponent('Thảo')}&page=1&pageSize=20`);
   const users = F.arrayOf(res.json);
-  F.note('Quan sát', `get_user?query=Thảo → ${JSON.stringify(users).slice(0, 300)}`);
+  F.note('Quan sát', `get_user?query=Thảo → ${users.length} người`);
   const matches = users.filter(u => JSON.stringify(u).includes(PEOPLE.cc.name) || JSON.stringify(u).includes(String(PEOPLE.cc.haraId)));
   expect(matches).toHaveLength(1);
 });
@@ -260,12 +265,11 @@ test('ANN-F13 Người vừa ở Gửi đến vừa ở CC không bị đếm tr
   // Danh sách người nhận có sau khi đồng bộ thống kê: chờ tối đa 3 phút.
   let users = [];
   const startedAt = Date.now();
-  while (Date.now() - startedAt < 180_000) {
+  await expect.poll(async () => {
     const res = await F.callApi(page, 'GET', `im_api/announcements/${id}/get_user?query=${encodeURIComponent('NV-A')}&page=1&pageSize=20`);
     users = F.arrayOf(res.json).filter(u => JSON.stringify(u).includes(PEOPLE.nhan.name));
-    if (users.length) break;
-    await page.waitForTimeout(15_000);
-  }
+    return users.length;
+  }, { timeout: 180_000, intervals: [15_000] }).toBeGreaterThan(0).catch(() => {});
   F.note('Quan sát', `Chờ đồng bộ danh sách người nhận: ${Math.round((Date.now() - startedAt) / 1000)}s`);
   await A.gotoManagerDetail(page, id);
   const stats = await A.readStats(page);
@@ -275,26 +279,22 @@ test('ANN-F13 Người vừa ở Gửi đến vừa ở CC không bị đếm tr
   expect(stats.receivers, 'Gửi đến NHAN + CC (Thảo, NHAN) = 2 người').toBe(2);
 });
 
-test('ANN-F14 "Xem chi tiết người đã đọc"', TAG, async ({ as }, testInfo) => {
+test('ANN-F14 "Xem chi tiết người đã đọc"', TAG, async ({ as }) => {
   const id = await F.ensureApproved(as, 'unreadF', { caseId: 'F02' });
   const { page } = await as('admin');
   const button = A.detailPage(page).stats.readersButton;
   // Nút hiện khi thống kê đã đồng bộ: tải lại tối đa 3 phút.
-  const startedAt = Date.now();
-  do {
+  await expect.poll(async () => {
     await A.gotoManagerDetail(page, id);
-    if (await button.isVisible()) break;
-    await page.waitForTimeout(20_000);
-  } while (Date.now() - startedAt < 180_000);
-  await expect(button).toBeVisible();
+    return button.isVisible();
+  }, { timeout: 180_000, intervals: [20_000] }).toBe(true);
   const popup = page.waitForEvent('popup', { timeout: 5_000 }).catch(() => null);
   await button.click();
   const opened = await popup;
   const dialog = page.locator('.modal.show[role=dialog], .hrv-popover:visible').last();
   const shown = Boolean(opened) || await dialog.waitFor({ timeout: 8_000 }).then(() => true).catch(() => false);
-  await testInfo.attach('f14', { body: await page.screenshot(), contentType: 'image/png' });
   if (!shown) F.note('Bug', 'Bấm "Xem chi tiết người đã đọc" không mở popup/trang danh sách');
-  else F.note('Quan sát', `Mở: ${opened ? opened.url() : (await dialog.innerText()).replace(/\s+/g, ' ').slice(0, 200)}`);
+  else F.note('Quan sát', `Mở: ${opened ? `trang mới ${new URL(opened.url()).pathname.replace(/\d{3,}|[0-9a-f]{24}/g, ':id')}` : `hộp thoại, ${await dialog.locator('tbody tr, li').count()} dòng`}`);
   expect(shown).toBe(true);
 });
 

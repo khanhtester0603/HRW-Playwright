@@ -8,7 +8,7 @@ const TAG = { tag: ['@announcement', '@ann-approval'] };
 const REJECT_REASON = 'AITEST lý do từ chối';
 
 // C. Duyệt nhiều vòng [ĐTK]. Các luồng chạy tuần tự (mỗi describe một thông báo AITEST); dữ liệu cho nhóm D/E/F
-// lưu ở test-results/announcement-state-<RUN>.json.
+// lưu ở .aitest-logs/announcement-state-<RUN>.json (gitignore, không bị Playwright xoá đầu lượt như test-results).
 test.describe.configure({ timeout: 600_000 });
 
 const waiting = 'manager/approve/waiting';
@@ -34,6 +34,7 @@ const flow = () => ({ id: F.readState().flowT1, name: F.readState().flowT1Name }
 test.describe('Luồng T1 ADMIN tạo → D1 → D2', () => {
 
   test('ANN-C01 Vòng 1 chỉ hiện cho người giữ vị trí vòng 1', TAG, async ({ as }) => {
+    as.requireAccounts('admin', 'd1', 'd2', 'ngoai', 'nhan');
     const { page } = await as('admin');
     const { id, name } = await F.createAnnouncement(page, { caseId: 'C01' });
     F.saveState({ flowT1: id, flowT1Name: name });
@@ -46,37 +47,45 @@ test.describe('Luồng T1 ADMIN tạo → D1 → D2', () => {
     const { page: nhan } = await as('nhan');
     F.saveState({ c03Before: seen.d2, c05Before: await F.apiListHas(nhan, 'list/all', id) });
     F.note('Quan sát', `Chưa xử lý: ${JSON.stringify(seen)}`);
-    expect(seen).toEqual({ d1: true, d2: false, ngoai: false });
+    // soft: case vẫn fail nếu sai, nhưng bước chuẩn bị bên dưới vẫn chạy để C02–C05 có dữ liệu.
+    expect.soft(seen).toEqual({ d1: true, d2: false, ngoai: false });
+    // Bước chuẩn bị cho C02–C05 (đặt ở đây để C02 có tag @bug không gánh bước nền): D1 duyệt vòng 1 và kiểm kết quả
+    // duyệt. C03 so "trước" (đã đo ở trên) với "sau" bước này.
+    await test.step('Chuẩn bị C02–C05: D1 duyệt vòng 1', async () => {
+      const { page: d1 } = await as('d1');
+      await F.decide(d1, id, 'approve');
+      await expect(A.feedback(d1).toast.filter({ hasText: 'Duyệt thông báo thành công' }).first()).toBeVisible({ timeout: 15_000 });
+      F.saveState({ flowT1Round1: true });
+      const { data } = await F.readDetail(d1, id);
+      expect(data.status).toBe(2);
+      expect(data.approveds[0].isApproved).toBe(true);
+      F.note('Quan sát', `approveds[0]: approvedByName="${data.approveds[0].approvedByName}" (tên vị trí), approvedByUserName="${data.approveds[0].approvedByUserName}"`);
+      expect(F.approverName(data.approveds[0]) || JSON.stringify(data.approveds[0])).toContain(PEOPLE.d1.name);
+      expect(data.approveds[0].approvedAt).toBeTruthy();
+      expect(data.approveds[1].isApproved).toBe(false);
+      const shown = await roundsShown(d1, id);
+      expect(shown.r1).toContain('Đã duyệt');
+      expect(shown.r1Approver).toContain(PEOPLE.d1.name);
+      expect(shown.r1At).not.toBe('');
+      expect(shown.r2).toContain('Đang chờ duyệt');
+      await expect(A.detailPage(d1).history.item('Đã duyệt').first()).toBeVisible();
+      expect(await F.apiListHas(d1, waiting, id), 'Rời tab Chưa xử lý của D1').toBe(false);
+    });
   });
 
-  test('ANN-C02 D1 duyệt vòng 1', TAG, async ({ as }) => {
-    const { id, name } = flow();
-    test.skip(!id, 'C01 không tạo được thông báo');
+  // Bước duyệt nằm ở C01; C02 chỉ còn kiểm tab Đã xử lý của D1 (bug đã biết: HTTP 403).
+  test('ANN-C02 D1 duyệt vòng 1', F.caseDetails(TAG, { issue: 'ANN-C02 — Tab Đã xử lý của D1 trả HTTP 403' }), async ({ as }) => {
+    const { id } = flow();
+    test.skip(!id || !F.readState().flowT1Round1, 'C01 không tạo/duyệt được vòng 1');
     const { page } = await as('d1');
-    await F.decide(page, id, 'approve');
-    await expect(A.feedback(page).toast.filter({ hasText: 'Duyệt thông báo thành công' }).first()).toBeVisible({ timeout: 15_000 });
-    const { data } = await F.readDetail(page, id);
-    expect(data.status).toBe(2);
-    expect(data.approveds[0].isApproved).toBe(true);
-    F.note('Quan sát', `approveds[0]: approvedByName="${data.approveds[0].approvedByName}" (tên vị trí), approvedByUserName="${data.approveds[0].approvedByUserName}"`);
-    expect(F.approverName(data.approveds[0]) || JSON.stringify(data.approveds[0])).toContain(PEOPLE.d1.name);
-    expect(data.approveds[0].approvedAt).toBeTruthy();
-    expect(data.approveds[1].isApproved).toBe(false);
-    const shown = await roundsShown(page, id);
-    expect(shown.r1).toContain('Đã duyệt');
-    expect(shown.r1Approver).toContain(PEOPLE.d1.name);
-    expect(shown.r1At).not.toBe('');
-    expect(shown.r2).toContain('Đang chờ duyệt');
-    await expect(A.detailPage(page).history.item('Đã duyệt').first()).toBeVisible();
-    expect(await F.apiListHas(page, waiting, id), 'Rời tab Chưa xử lý của D1').toBe(false);
     const doneList = await F.apiList(page, done);
     if (doneList.status !== 200) F.note('Bug', `D1 mở tab "Đã xử lý": API manager/approve/done trả HTTP ${doneList.status} (danh sách không tải)`);
     expect(doneList.items.some(i => i.id === id), `Có ở tab Đã xử lý của D1 (HTTP ${doneList.status})`).toBe(true);
   });
 
   test('ANN-C03 Vòng 2 chỉ hiện sau khi vòng 1 duyệt', TAG, async ({ as }) => {
-    const { id, name } = flow();
-    test.skip(!id, 'C01 không tạo được thông báo');
+    const { id } = flow();
+    test.skip(!id || !F.readState().flowT1Round1, 'C01 không tạo/duyệt được vòng 1');
     const before = F.readState().c03Before;
     const { page } = await as('d2');
     const after = await F.apiListHas(page, waiting, id);
@@ -85,9 +94,10 @@ test.describe('Luồng T1 ADMIN tạo → D1 → D2', () => {
     expect(after).toBe(true);
   });
 
-  test('ANN-C04 D2 duyệt vòng cuối', TAG, async ({ as }) => {
+  test('ANN-C04 D2 duyệt vòng cuối', F.caseDetails(TAG, { cxn: 'Q8 — Badge hiệu lực trên chi tiết quản lý' }), async ({ as }) => {
+    as.requireAccounts('d2', 'admin');
     const { id, name } = flow();
-    test.skip(!id, 'C01 không tạo được thông báo');
+    test.skip(!id || !F.readState().flowT1Round1, 'C01 không tạo/duyệt được vòng 1');
     const d2 = await as('d2');
     await F.decide(d2.page, id, 'approve');
     const { page } = await as('admin');
@@ -123,6 +133,7 @@ test.describe.serial('Từ chối, sửa và gửi lại (T1)', () => {
   let id;
 
   test('ANN-C06 Từ chối có lý do', TAG, async ({ as }) => {
+    as.requireAccounts('admin', 'd1', 'd2');
     const { page: admin } = await as('admin');
     ({ id } = await F.createAnnouncement(admin, { caseId: 'C06' }));
     const d1 = await as('d1');
@@ -143,7 +154,8 @@ test.describe.serial('Từ chối, sửa và gửi lại (T1)', () => {
     expect(await F.apiListHas(d2.page, waiting, id), 'D2 không nhận TB đã bị từ chối').toBe(false);
   });
 
-  test('ANN-C07 Từ chối không nhập lý do [CXN]', TAG, async ({ as }) => {
+  test('ANN-C07 Từ chối không nhập lý do', F.caseDetails(TAG, { cxn: 'Q4 — Lý do từ chối bắt buộc' }), async ({ as }) => {
+    as.requireAccounts('admin', 'd1');
     const { page: admin } = await as('admin');
     const { id: other } = await F.createAnnouncement(admin, { caseId: 'C07' });
     F.saveState({ pendingC07: other });
@@ -154,7 +166,7 @@ test.describe.serial('Từ chối, sửa và gửi lại (T1)', () => {
     await expect(m.root).toBeVisible();
     const rec = F.recordWrites(page);
     await m.confirm.click();
-    await page.waitForTimeout(2_500);
+    await F.waitForOutcome(page, { write: F.WRITE_PATHS.reject, ui: [A.feedback(page).toast, m.root.locator('.text-danger, .error-message, .has-error')] });
     rec.stop();
     const rejected = rec.writes.filter(w => F.WRITE_PATHS.reject.test(w.url));
     const messages = `${(await A.feedback(page).toast.allInnerTexts()).join(' | ')} ${await m.root.isVisible() ? (await m.root.innerText()).replace(/\s+/g, ' ') : ''}`;
@@ -163,7 +175,8 @@ test.describe.serial('Từ chối, sửa và gửi lại (T1)', () => {
     F.note('Quan sát', `Trạng thái sau thao tác: ${data.status}`);
   });
 
-  test('ANN-C08 Sửa sau khi bị từ chối và gửi lại [CXN]', TAG, async ({ as }) => {
+  test('ANN-C08 Sửa sau khi bị từ chối và gửi lại', F.caseDetails(TAG, { cxn: 'Q3 — Vòng duyệt và lịch sử sau khi gửi lại' }), async ({ as }) => {
+    as.requireAccounts('admin', 'd1');
     test.skip(!id, 'C06 không tạo được thông báo');
     const { page } = await as('admin');
     await A.gotoManagerDetail(page, id);
@@ -186,7 +199,8 @@ test.describe.serial('Từ chối, sửa và gửi lại (T1)', () => {
   });
 });
 
-test('ANN-C09 Từ chối ở vòng 2 sau khi vòng 1 đã duyệt [CXN]', TAG, async ({ as }) => {
+test('ANN-C09 Từ chối ở vòng 2 sau khi vòng 1 đã duyệt', F.caseDetails(TAG, { cxn: 'Q3 — Vòng duyệt sau khi gửi lại từ vòng hai' }), async ({ as }) => {
+  as.requireAccounts('admin', 'd1', 'd2');
   const { page: admin } = await as('admin');
   const { id } = await F.createAnnouncement(admin, { caseId: 'C09' });
   const d1 = await as('d1');
@@ -199,7 +213,8 @@ test('ANN-C09 Từ chối ở vòng 2 sau khi vòng 1 đã duyệt [CXN]', TAG, 
   await A.detailPage(admin).header.edit.click();
   await expect(A.createForm(admin).requestApproval).toBeVisible({ timeout: 15_000 });
   await A.fillTitleAndContent(admin, { content: `AITEST nội dung sửa C09 ${RUN}` });
-  await A.submitCreateForm(admin, 'Yêu cầu duyệt');
+  const resent = await A.submitCreateForm(admin, 'Yêu cầu duyệt');
+  expect((await resent.json())?.error, 'Gửi lại yêu cầu duyệt thành công').toBeFalsy();
   const { data } = await F.readDetail(admin, id);
   const d1Sees = await F.apiListHas(d1.page, waiting, id);
   const d2Sees = await F.apiListHas(d2.page, waiting, id);
@@ -213,6 +228,7 @@ test.describe.serial('T2: "Tất cả X" và người nhận theo đơn vị', (
   let name;
 
   test('ANN-C10 "Tất cả X": 1 người duyệt là đủ', TAG, async ({ as }) => {
+    as.requireAccounts('admin', 'd2');
     const { page: admin } = await as('admin');
     ({ id, name } = await F.createAnnouncement(admin, { caseId: 'C10', type: 'T2' }));
     const d2 = await as('d2');
@@ -247,6 +263,7 @@ test.describe.serial('T2: "Tất cả X" và người nhận theo đơn vị', (
 });
 
 test('ANN-C12 Người tạo (TAO) không tự duyệt được khi không giữ vị trí', TAG, async ({ as }) => {
+  test.skip(true, 'Chờ owner/PO xác nhận quyền và cách kiểm thử của TAO');
   const taoId = F.readState().taoB19;
   test.skip(!taoId, 'Không có thông báo do TAO tạo (B19: TAO không vào được form tạo)');
   const { page } = await as('tao');
@@ -258,7 +275,7 @@ test('ANN-C12 Người tạo (TAO) không tự duyệt được khi không giữ
   expect(data.isMeInApproveRound).toBe(false);
 });
 
-test('ANN-C13 Admin duyệt thay ở vòng không phải của mình [CXN]', TAG, async ({ as }) => {
+test('ANN-C13 Admin duyệt thay ở vòng không phải của mình', F.caseDetails(TAG, { cxn: 'Q19 — Quyền duyệt thay của ADMIN' }), async ({ as }) => {
   const { page } = await as('admin');
   const id = await F.shared('pendingC13', async () => (await F.createAnnouncement(page, { caseId: 'C13' })).id);
   const { data } = await F.readDetail(page, id);
@@ -268,7 +285,7 @@ test('ANN-C13 Admin duyệt thay ở vòng không phải của mình [CXN]', TAG
   F.cxn(!buttons.approve && !data.canPostApproved, `ADMIN (không giữ vị trí vòng 1): nút ${JSON.stringify(buttons)}, canPostApproved=${data.canPostApproved}, isMeInApproveRound=${data.isMeInApproveRound}. Không bấm duyệt.`);
 });
 
-test('ANN-C14 Menu ⋯ ở trạng thái Chờ duyệt', TAG, async ({ as }) => {
+test('ANN-C14 Menu ⋯ ở trạng thái Chờ duyệt', F.caseDetails(TAG, { observe: 'Tài liệu chưa mở menu ⋯ ở Chờ duyệt: chỉ ghi lại các mục' }), async ({ as }) => {
   const { page } = await as('admin');
   const id = await F.shared('pendingC13', async () => (await F.createAnnouncement(page, { caseId: 'C13' })).id);
   const result = {};
@@ -279,5 +296,4 @@ test('ANN-C14 Menu ⋯ ở trạng thái Chờ duyệt', TAG, async ({ as }) => 
     result[role] = await more.isVisible() ? await A.moreMenuItemNames(p) : '(không có nút ⋯)';
   }
   F.note('Quan sát', `Menu ⋯ khi Chờ duyệt: ${JSON.stringify(result)}`);
-  expect(result.admin).toBeTruthy();
 });

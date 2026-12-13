@@ -12,10 +12,18 @@ function runStamp(date = new Date()) {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}${pad(date.getHours())}${pad(date.getMinutes())}`;
 }
 
-// Đặt ANN_RUN để dùng lại cùng một hậu tố.
+// Đặt ANN_RUN để dùng lại cùng một hậu tố. Không throw lúc nạp module (module được nạp cả khi chỉ --list hoặc
+// khi chạy bộ khác cùng project): RUN sai định dạng được báo trong fixture `as` (RUN_ERROR), chỉ ca Thông báo bị lỗi.
 const RUN = process.env.ANN_RUN || runStamp();
+const RUN_ERROR = /^\d{12}$/.test(RUN) ? null : `ANN_RUN phải có định dạng yyyyMMddHHmm (đang là "${RUN}").`;
 // Worker khởi động lại (sau test lỗi) kế thừa env của tiến trình chính: giữ cùng RUN trong một lần chạy.
-process.env.ANN_RUN = RUN;
+if (!RUN_ERROR) process.env.ANN_RUN = RUN;
+
+// Nhật ký tồn dư, trạng thái dùng chung và marker lượt chạy nằm trong .aitest-logs (đã gitignore).
+const LOG_DIR = resolve(__dirname, '../.aitest-logs');
+// Marker do worker ghi khi thực sự chạy ca Thông báo, đặt tên theo PID tiến trình runner (process.ppid của worker).
+// globalTeardown chỉ dọn khi thấy marker của chính runner đó (fixtures/announcement-teardown.js).
+const runnerMarker = pid => resolve(LOG_DIR, `announcement-runner-${pid}.json`);
 
 const ISSUER = { name: 'HRW_QC', id: 13533 };
 
@@ -65,7 +73,17 @@ function annAccount(role) {
   };
 }
 
+function missingAnnAccount(role) {
+  const account = annAccount(role);
+  const person = PEOPLE[role];
+  const prefix = `ZUIZUI_ANN_${role.toUpperCase()}`;
+  const missing = [];
+  if (!account.username) missing.push(`${prefix}_USERNAME hoặc ${person.usernameVar}`);
+  if (!account.password) missing.push(`${prefix}_PASSWORD hoặc ${person.passwordVar}`);
+  return missing;
+}
+
 const title = caseId => `AITEST TB ${RUN} ${caseId}`;
 const content = () => `AITEST nội dung ${RUN}`;
 
-module.exports = { ANN_BASE_URL, RUN, runStamp, ISSUER, TYPES, PEOPLE, annAccount, title, content };
+module.exports = { ANN_BASE_URL, RUN, RUN_ERROR, LOG_DIR, runnerMarker, runStamp, ISSUER, TYPES, PEOPLE, annAccount, missingAnnAccount, title, content };

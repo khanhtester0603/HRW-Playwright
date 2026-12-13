@@ -48,20 +48,38 @@ function listPage(page) {
   };
 }
 
-// Các ô của một dòng. Cột 1 là ☆ (svg .ui-action-item-star), cột 7 là 📎 (chỉ có svg khi có file đính kèm).
+// Ô theo cột: vị trí cột lấy từ <thead> của chính bảng (XPath đếm th đứng trước th có nhãn), không cố định nth().
+// Hai cột không nhãn (☆ và 📎) có class table-header--checkbox: lấy theo thứ tự của class đó.
+// Không tìm thấy th có nhãn thì chỉ số = 0 (td[0] không khớp gì): locator báo lỗi thay vì lặng lẽ lấy cột 1.
+const headerTh = th => `ancestor::table[1]/thead/tr/th[${th}]`;
+const headerIndex = th => `(count(${headerTh(th)}/preceding-sibling::th) + 1) * number(boolean(${headerTh(th)}))`;
+const cellByHeader = (row, label) => row.locator(`xpath=./td[${headerIndex(`normalize-space(.)="${label}"`)}]`);
+const cellByCheckboxHeader = (row, n) => row.locator(`xpath=./td[${headerIndex(`contains(@class,"table-header--checkbox")][${n}`)}]`);
+
+// Các ô của một dòng. ☆ là svg .ui-action-item-star, 📎 chỉ có svg khi có file đính kèm.
 function listRow(row) {
-  const cells = row.locator('td');
+  const code = cellByHeader(row, 'Mã');
   return {
     root: row,
-    star: cells.nth(0).locator('.ui-action-item-star'),
-    code: cells.nth(1),
-    issuer: cells.nth(2),
-    title: cells.nth(3),
-    type: cells.nth(4),
-    status: cells.nth(5).locator('.badge'),
-    attachment: cells.nth(6).locator('svg'),
-    time: cells.nth(7),
-    link: cells.nth(1).getByRole('link'),
+    star: cellByCheckboxHeader(row, 1).locator('.ui-action-item-star'),
+    code,
+    issuer: cellByHeader(row, 'Nơi ban hành'),
+    title: cellByHeader(row, 'Tiêu đề'),
+    type: cellByHeader(row, 'Loại'),
+    status: cellByHeader(row, 'Trạng thái').locator('.badge'),
+    attachment: cellByCheckboxHeader(row, 2).locator('svg'),
+    time: cellByHeader(row, 'Thời gian'),
+    link: code.getByRole('link'),
+    // Kiểm mọi cột có nhãn đều tìm thấy trong <thead> (chỉ số > 0) trước khi đọc ô theo cột.
+    expectColumns: async () => {
+      await expect(row).toHaveCount(1);
+      const indexes = await row.evaluate((tr, labels) => Object.fromEntries(labels.map(label => {
+        const ths = [...(tr.closest('table')?.querySelectorAll('thead tr th') || [])];
+        return [label, ths.findIndex(th => th.textContent.replace(/\s+/g, ' ').trim() === label) + 1];
+      })), listColumns);
+      for (const [label, index] of Object.entries(indexes)) expect(index, `Cột "${label}" có trong thead (chỉ số > 0)`).toBeGreaterThan(0);
+      return indexes;
+    },
   };
 }
 

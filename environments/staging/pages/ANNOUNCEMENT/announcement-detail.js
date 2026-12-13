@@ -27,7 +27,7 @@ async function gotoManagerDetail(page, id, tab = 'all') {
   await expect(detailPage(page).history.root).toBeVisible({ timeout: 20_000 });
   if (await detailPage(page).stats.root.count()) {
     await stats;
-    await page.waitForTimeout(500);
+    await expect(detailPage(page).stats.receivers).toBeVisible();
   }
 }
 

@@ -2,7 +2,7 @@ const { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } = r
 const { dirname, resolve } = require('node:path');
 const { expect, test } = require('@playwright/test');
 const A = require('../environments/staging/pages/ANNOUNCEMENT/announcement-pages');
-const { ISSUER, TYPES, RUN, title, content } = require('./announcement-data');
+const { ANN_BASE_URL, ISSUER, TYPES, RUN, title, content } = require('./announcement-data');
 
 // Luồng dùng chung cho các spec Thông báo. Endpoint ghi bắt từ network ngày 10/12/2026 (prefix /call/im_api, kèm _hid):
 //   Lưu nháp        POST announcements/draft?isRejectStatus=false   body {announcement, userInfo}
@@ -41,11 +41,52 @@ function recordWrites(page) {
   return { writes, stop: () => page.off('request', handler) };
 }
 
-// Ghi lại dữ liệu AITEST tạo ra (mã, id, trạng thái) vào test-results/announcement-created.jsonl để báo cáo tồn dư.
-const CREATED_LOG = resolve(__dirname, '../test-results/announcement-created.jsonl');
+// Chờ tín hiệu sau một thao tác có thể ghi: request ghi khớp pattern, hoặc một tín hiệu UI (toast, lỗi trường,
+// modal). Trả 'write' | 'ui' | 'none' (hết timeout mà không có gì). Dùng thay cho waitForTimeout rồi kết luận.
+async function waitForOutcome(page, { write, ui = [], timeout = 5_000 }) {
+  const signals = [];
+  if (write) signals.push(page.waitForRequest(r => write.test(r.url()) && !['GET', 'OPTIONS'].includes(r.method()), { timeout }).then(() => 'write'));
+  for (const locator of ui) signals.push(locator.first().waitFor({ state: 'visible', timeout }).then(() => 'ui'));
+  if (!signals.length) return 'none';
+  return Promise.any(signals).catch(() => 'none');
+}
+
+// Chặn (abort) request ghi khớp pattern trong lúc chạy fn: dùng cho ca validation để không tạo bản ghi thiếu tên
+// AITEST trên staging. Request vẫn được ghi nhận bởi recordWrites (sự kiện request xảy ra trước route).
+async function withWritesBlocked(page, pattern, fn) {
+  const handler = route => (['GET', 'OPTIONS', 'HEAD'].includes(route.request().method()) ? route.fallback() : route.abort('blockedbyclient'));
+  await page.route(pattern, handler);
+  try {
+    return await fn();
+  } finally {
+    await page.unroute(pattern, handler);
+  }
+}
+
+// Playwright làm mới test-results, vì vậy nhật ký tồn dư nằm riêng theo RUN.
+const CREATED_LOG = resolve(__dirname, `../.aitest-logs/announcement-${RUN}.jsonl`);
 function track(record) {
-  mkdirSync(dirname(CREATED_LOG), { recursive: true });
-  appendFileSync(CREATED_LOG, `${JSON.stringify({ at: new Date().toISOString(), run: RUN, ...record })}\n`);
+  mkdirSync(dirname(CREATED_LOG), { recursive: true, mode: 0o700 });
+  appendFileSync(CREATED_LOG, `${JSON.stringify({ at: new Date().toISOString(), ...record, run: RUN, origin: ANN_BASE_URL })}\n`, { mode: 0o600 });
+}
+
+// Quy ước annotation (thống nhất toàn bộ ANN):
+//   issue        — bug đã biết (kèm tag @bug)
+//   cxn          — câu hỏi Q.. đang CHỜ owner/PO xác nhận (gắn sẵn trên case, không phụ thuộc kết quả)
+//   observe      — case chỉ ghi nhận hành vi, không có kỳ vọng pass/fail riêng
+//   Cần xác nhận — KẾT QUẢ thực tế lệch kỳ vọng ở điểm đang chờ xác nhận (ghi lúc chạy, xem cxn())
+//   Quan sát / Bug — ghi chú lúc chạy
+function caseDetails(base, { issue, cxn, persistent, observe }) {
+  const tag = [...base.tag];
+  const annotation = [];
+  if (issue) {
+    tag.push('@bug');
+    annotation.push({ type: 'issue', description: issue });
+  }
+  if (cxn) annotation.push({ type: 'cxn', description: cxn });
+  if (observe) annotation.push({ type: 'observe', description: typeof observe === 'string' ? observe : 'Ca chỉ ghi nhận hành vi, không có kỳ vọng pass/fail' });
+  if (persistent) tag.push('@persistent');
+  return { ...base, tag, annotation };
 }
 
 // Ghi chú vào kết quả test: "Cần xác nhận" ([CXN]), "Quan sát", "Bug".
@@ -53,15 +94,16 @@ function note(type, description) {
   test.info().annotations.push({ type, description: String(description) });
 }
 
-// [CXN]: không fail cứng, ghi giá trị thực tế và đánh Cần xác nhận khi khác kỳ vọng.
+// [CXN]: không fail cứng, ghi giá trị thực tế; lệch kỳ vọng thì ghi "Cần xác nhận" (khác annotation cxn = câu hỏi chờ).
 function cxn(ok, description) {
   note(ok ? 'Quan sát' : 'Cần xác nhận', description);
   return ok;
 }
 
 // Tạo thông báo qua form. action: 'Lưu nháp' | 'Yêu cầu duyệt'. Trả về { id, data }.
+// onCreated(id): gọi ngay khi có id từ response tạo (trước bước chờ toast).
 async function createAnnouncement(page, {
-  caseId, type = 'T1', name = title(caseId), body = content(), action = 'Yêu cầu duyệt', prepare,
+  caseId, type = 'T1', name = title(caseId), body = content(), action = 'Yêu cầu duyệt', prepare, onCreated,
 } = {}) {
   await A.openCreateForm(page);
   await A.chooseIssuerAndType(page, { issuer: ISSUER.name, type: TYPES[type].name });
@@ -74,6 +116,8 @@ async function createAnnouncement(page, {
   const id = json?.data?.id;
   expect(id, 'API trả về id thông báo').toBeTruthy();
   track({ kind: 'announcement', caseId, id, name, type, action });
+  // Báo id cho caller trước khi chờ toast: toast không hiện thì caller vẫn dọn được bản ghi vừa tạo.
+  if (onCreated) onCreated(id);
   await expect(A.feedback(page).toast.filter({ hasText: /thành công/ }).first()).toBeVisible({ timeout: 15_000 });
   return { id, data: json.data, name };
 }
@@ -101,6 +145,7 @@ async function decide(page, id, decision, reason) {
 // Duyệt đủ các vòng của loại: T1 = D1 rồi D2; T2 = D2.
 async function approveAll(as, id, type = 'T1') {
   const order = type === 'T1' ? ['d1', 'd2'] : ['d2'];
+  as.requireAccounts(...order);
   for (const role of order) {
     const { page } = await as(role);
     await decide(page, id, 'approve');
@@ -142,24 +187,30 @@ async function currentProfile(page) {
 }
 
 // Xóa thông báo AITEST (dọn dẹp). Nháp: nút Xóa trong form sửa nháp; trạng thái khác: menu ⋯ → Xóa.
-async function deleteAnnouncementUi(page, id, { draft = false } = {}) {
-  const written = page.waitForResponse(r => (draft
-    ? r.request().method() === 'DELETE' && WRITE_PATHS.draftDelete.test(r.url())
-    : WRITE_PATHS.delete.test(r.url())), { timeout: 30_000 });
+async function deleteAnnouncementUi(page, id, { draft = false, expectedName } = {}) {
+  const path = `/call/im_api/announcements/${id}${draft ? '' : '/delete'}`;
+  const written = page.waitForResponse(r => new URL(r.url()).pathname === path
+    && r.request().method() === (draft ? 'DELETE' : 'POST'), { timeout: 30_000 }).catch(() => null);
   if (draft) {
-    await A.openDraftEditForm(page, id);
-    await A.createForm(page).deleteDraft.click();
+    const form = await A.openDraftEditForm(page, id);
+    if (expectedName) {
+      await expect(page).toHaveURL(`${ANN_BASE_URL}${A.paths.managerDetail(id, 'created/drafts')}`);
+      await expect(form.title).toHaveValue(expectedName);
+    }
+    await form.deleteDraft.click();
     const confirm = page.getByRole('dialog').filter({ hasText: /xóa/i });
     await expect(confirm).toBeVisible();
     await confirm.getByRole('button', { name: /^(Đồng ý|Xóa|Xác nhận)$/ }).click();
   } else {
     await A.gotoManagerDetail(page, id);
+    if (expectedName) await expect(page).toHaveURL(`${ANN_BASE_URL}${A.paths.managerDetail(id)}`);
     const m = await A.openMoreAction(page, 'Xóa');
     await m.confirm.click();
   }
   const response = await written;
+  expect(response, 'Nhận phản hồi xóa đúng ID').toBeTruthy();
   const json = await response.json().catch(() => ({}));
-  expect(json?.error, `Xóa thông báo: ${json?.message || ''}`).toBeFalsy();
+  expect(response.ok() && !json?.error, `Xóa thông báo: HTTP ${response.status()}`).toBe(true);
   track({ kind: 'deleted', id });
 }
 
@@ -168,8 +219,8 @@ async function cleanup(page, id, opts) {
   try {
     await deleteAnnouncementUi(page, id, opts);
     return true;
-  } catch (error) {
-    track({ kind: 'cleanup-failed', id, error: error.message.split('\n')[0] });
+  } catch {
+    track({ kind: 'cleanup-failed', id });
     return false;
   }
 }
@@ -184,7 +235,8 @@ async function listFind(page, { manager = false, tab, query }) {
   await search.fill(query);
   await search.press('Enter');
   const json = await (await loaded).json().catch(() => null);
-  await page.waitForTimeout(500);
+  // Chờ bảng vẽ lại theo kết quả tìm (tổng số / dòng đầu / "Không tìm thấy") thay vì ngủ cố định.
+  await A.waitForList(page);
   return { items: arrayOf(json), total: json?.data?.totalCount ?? json?.data?.total ?? null };
 }
 
@@ -211,13 +263,14 @@ async function historyText(page, id) {
 }
 
 // Trạng thái dùng chung giữa các test (lưu ra file theo RUN, sống qua lần khởi động lại worker).
-const STATE_FILE = resolve(__dirname, `../test-results/announcement-state-${RUN}.json`);
+// Đặt cạnh nhật ký tồn dư (.aitest-logs, đã gitignore): Playwright xoá test-results ở đầu mỗi lượt.
+const STATE_FILE = resolve(__dirname, `../.aitest-logs/announcement-state-${RUN}.json`);
 function readState() {
   return existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, 'utf8')) : {};
 }
 function saveState(patch) {
-  mkdirSync(dirname(STATE_FILE), { recursive: true });
-  writeFileSync(STATE_FILE, JSON.stringify({ ...readState(), ...patch }, null, 2));
+  mkdirSync(dirname(STATE_FILE), { recursive: true, mode: 0o700 });
+  writeFileSync(STATE_FILE, JSON.stringify({ ...readState(), ...patch }, null, 2), { mode: 0o600 });
 }
 // Lấy giá trị đã lưu, hoặc tạo bằng factory rồi lưu.
 async function shared(key, factory) {
@@ -236,6 +289,7 @@ function approverName(round) {
 // Thông báo AITEST đã duyệt xong (Đang hiệu lực), tạo một lần cho mỗi key trong một RUN.
 async function ensureApproved(as, key, { caseId = key, type = 'T1', prepare } = {}) {
   return shared(key, async () => {
+    as.requireAccounts('admin', ...(type === 'T1' ? ['d1', 'd2'] : ['d2']));
     const { page } = await as('admin');
     const { id } = await createAnnouncement(page, { caseId, type, prepare });
     await approveAll(as, id, type);
@@ -261,6 +315,6 @@ function arrayOf(json) {
 }
 
 module.exports = {
-  arrayOf, apiList, apiListHas, listFind, findInList, historyText, readState, saveState, shared, ensureApproved, approverName, dayAt, A, WRITE_PATHS, recordWrites, track, note, cxn, createAnnouncement, decide, approveAll, readDetail, callApi,
+  waitForOutcome, withWritesBlocked, arrayOf, apiList, apiListHas, listFind, findInList, historyText, readState, saveState, shared, ensureApproved, approverName, dayAt, A, WRITE_PATHS, recordWrites, CREATED_LOG, track, caseDetails, note, cxn, createAnnouncement, decide, approveAll, readDetail, callApi,
   currentProfile, deleteAnnouncementUi, cleanup,
 };
