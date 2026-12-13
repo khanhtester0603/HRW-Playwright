@@ -28,13 +28,23 @@ const WRITE_PATHS = {
   type: /\/im_api\/announcement_type(\?|\/|$)/,
 };
 
+// Truy vấn đọc dùng POST của app (không ghi dữ liệu nghiệp vụ): recordWrites bỏ qua, withAllWritesBlocked cho qua.
+const READ_POSTS = /negotiate|graphql|listemp|announcements\/(list|manager)\/|isManagerView=|announcement_type\/search/;
+const BACKGROUND_WRITES = [/checkseen/];
+const INFRA_ALLOWLIST = [
+  /^https:\/\/[^/]*zuizui\.io\/cdn-cgi\//,
+  /^https:\/\/[^/]*zuizui\.io\/signin-oidc/,
+  /^https:\/\/id\.zuizui\.io\/connect\//,
+];
+const READ_METHODS = ['GET', 'HEAD', 'OPTIONS'];
+
 // Ghi nhận request ghi tới im_api trong suốt một khối thao tác (để kiểm "không gửi request" và bắt endpoint mới).
 function recordWrites(page) {
   const writes = [];
   const handler = request => {
     const url = request.url();
     if (!url.includes('/call/') || ['GET', 'OPTIONS', 'HEAD'].includes(request.method())) return;
-    if (/negotiate|checkseen|graphql|listemp|announcements\/(list|manager)\/|isManagerView=|announcement_type\/search/.test(url)) return;
+    if (READ_POSTS.test(url) || BACKGROUND_WRITES.some(re => re.test(url))) return;
     writes.push({ method: request.method(), url: url.replace(/_hid=[^&]+/, '_hid=…'), body: request.postData() || '' });
   };
   page.on('request', handler);
@@ -60,6 +70,38 @@ async function withWritesBlocked(page, pattern, fn) {
     return await fn();
   } finally {
     await page.unroute(pattern, handler);
+  }
+}
+
+// Chế độ chỉ đọc cho ca @ann-readonly có thao tác UI: trong lúc chạy fn, MỌI request không phải GET/HEAD/OPTIONS
+// của page bị abort ở trình duyệt, trừ:
+//   - truy vấn đọc dùng POST của app (READ_POSTS);
+//   - hạ tầng đăng nhập/CDN (INFRA_ALLOWLIST: /cdn-cgi/, /signin-oidc, id.zuizui.io/connect), như bộ chặn của shift/lnd.
+// Request ghi app tự gửi khi tải trang (BACKGROUND_WRITES, vd. checkseen) vẫn bị chặn nhưng không tính là lỗi.
+// Trả { result, blocked, background }; blocked là request ghi bị chặn do thao tác của test (ca assert rỗng).
+// Không áp dụng cho page.request (API context), chỉ cho request do trang gửi.
+async function withAllWritesBlocked(page, fn) {
+  const blocked = [];
+  const background = [];
+  const handler = route => {
+    const request = route.request();
+    const url = request.url();
+    if (READ_METHODS.includes(request.method()) || INFRA_ALLOWLIST.some(re => re.test(url))) return route.fallback();
+    if (url.includes('/call/') && READ_POSTS.test(url)) return route.fallback();
+    const entry = { method: request.method(), url: url.replace(/_hid=[^&]+/, '_hid=…') };
+    (BACKGROUND_WRITES.some(re => re.test(url)) ? background : blocked).push(entry);
+    return route.abort('blockedbyclient');
+  };
+  await page.route('**/*', handler);
+  try {
+    const result = await fn();
+    return { result, blocked, background };
+  } catch (error) {
+    // Thao tác lỗi có thể do một request ghi/đọc chưa biết bị chặn: kèm danh sách để dễ chẩn đoán.
+    if (blocked.length && error instanceof Error) error.message += `\nRequest bị chặn ở chế độ chỉ đọc: ${JSON.stringify(blocked)}`;
+    throw error;
+  } finally {
+    await page.unroute('**/*', handler);
   }
 }
 
@@ -315,6 +357,6 @@ function arrayOf(json) {
 }
 
 module.exports = {
-  waitForOutcome, withWritesBlocked, arrayOf, apiList, apiListHas, listFind, findInList, historyText, readState, saveState, shared, ensureApproved, approverName, dayAt, A, WRITE_PATHS, recordWrites, CREATED_LOG, track, caseDetails, note, cxn, createAnnouncement, decide, approveAll, readDetail, callApi,
+  waitForOutcome, withWritesBlocked, withAllWritesBlocked, arrayOf, apiList, apiListHas, listFind, findInList, historyText, readState, saveState, shared, ensureApproved, approverName, dayAt, A, WRITE_PATHS, recordWrites, CREATED_LOG, track, caseDetails, note, cxn, createAnnouncement, decide, approveAll, readDetail, callApi,
   currentProfile, deleteAnnouncementUi, cleanup,
 };

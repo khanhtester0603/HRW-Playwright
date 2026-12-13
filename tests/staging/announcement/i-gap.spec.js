@@ -11,7 +11,9 @@ const TAG_RO = { tag: [...TAG.tag, '@ann-readonly'] };
 
 // I. Phần bổ sung so với docs/ANNOUNCEMENT/thong-bao.md (lượt announcement-gap, 13/12/2026): các màn / quy tắc
 // tài liệu khảo sát mô tả mà bộ ANN-A01..H04 chưa kiểm. Bảng khoảng trống: docs/announcement-gap.md.
-// I01–I08 chỉ đọc (form mở rồi Hủy, có kiểm không phát sinh request ghi). I09, I10 tạo thông báo AITEST rồi xóa.
+// I01–I08 chỉ đọc (form mở rồi Hủy, có kiểm không phát sinh request ghi); I04, I06, I07 thao tác UI nên chạy trong
+// F.withAllWritesBlocked (abort mọi request ghi của trang, trừ truy vấn đọc và hạ tầng đăng nhập).
+// I09, I10 tạo thông báo AITEST rồi xóa.
 test.describe.configure({ timeout: 600_000 });
 
 const managerTabNames = Object.keys(A.managerTabs);
@@ -78,21 +80,24 @@ test('ANN-I03 Quản lý: Đã đọc + Chưa đọc = Tất cả (API danh sác
 
 test('ANN-I04 Quản lý: nút Tạo thông báo và bộ lọc Trạng thái mặc định trống', TAG_RO, async ({ as }) => {
   const { page } = await as('admin');
-  await A.gotoManagerList(page);
-  const list = A.listPage(page);
-  await expect(list.chips, 'Không có chip bộ lọc mặc định').toHaveCount(0);
-  await A.openFilter(page);
-  const filter = A.filterPanel(page);
-  for (const field of Object.values(filter.fields)) await expect(field).toBeVisible();
-  await expect(filter.status.value).toHaveText('Chọn trạng thái');
-  await expect(filter.status.selected).toHaveCount(0);
-  const statuses = (await X.filterOptions(page, 'Trạng thái').allInnerTexts()).map(t => t.trim());
-  F.note('Quan sát', `Lựa chọn Trạng thái (quản lý): ${statuses.join(', ')}`);
-  for (const s of ['Nháp', 'Chờ duyệt', 'Đã từ chối', 'Đã thu hồi']) expect(statuses, `Có trạng thái ${s}`).toContain(s);
-  await expect(list.createLink).toHaveAttribute('href', '/announcements/manager/create');
-  await list.createLink.click();
-  await expect(page).toHaveURL(url => url.pathname === '/announcements/manager/create');
-  await expect(A.createForm(page).requestApproval).toBeVisible({ timeout: 20_000 });
+  const guard = await F.withAllWritesBlocked(page, async () => {
+    await A.gotoManagerList(page);
+    const list = A.listPage(page);
+    await expect(list.chips, 'Không có chip bộ lọc mặc định').toHaveCount(0);
+    await A.openFilter(page);
+    const filter = A.filterPanel(page);
+    for (const field of Object.values(filter.fields)) await expect(field).toBeVisible();
+    await expect(filter.status.value).toHaveText('Chọn trạng thái');
+    await expect(filter.status.selected).toHaveCount(0);
+    const statuses = (await X.filterOptions(page, 'Trạng thái').allInnerTexts()).map(t => t.trim());
+    F.note('Quan sát', `Lựa chọn Trạng thái (quản lý): ${statuses.join(', ')}`);
+    for (const s of ['Nháp', 'Chờ duyệt', 'Đã từ chối', 'Đã thu hồi']) expect(statuses, `Có trạng thái ${s}`).toContain(s);
+    await expect(list.createLink).toHaveAttribute('href', '/announcements/manager/create');
+    await list.createLink.click();
+    await expect(page).toHaveURL(url => url.pathname === '/announcements/manager/create');
+    await expect(A.createForm(page).requestApproval).toBeVisible({ timeout: 20_000 });
+  });
+  expect(guard.blocked, 'Ca chỉ đọc không gửi request ghi nào (đã chặn ở trình duyệt)').toEqual([]);
 });
 
 test('ANN-I05 Người nhận: bộ lọc Tình trạng = Chưa đọc', F.caseDetails(TAG_RO, { cxn: 'Q23 — Lựa chọn của bộ lọc Tình trạng' }), async ({ as }) => {
@@ -119,72 +124,78 @@ test('ANN-I05 Người nhận: bộ lọc Tình trạng = Chưa đọc', F.caseD
 
 test('ANN-I06 Bộ chọn đối tượng: cây 3 chế độ, gốc "Tất cả nhân viên"', TAG_RO, async ({ as }) => {
   const { page } = await as('admin');
-  await A.openCreateForm(page);
-  const form = await A.chooseIssuerAndType(page, { issuer: ISSUER.name, type: TYPES.T1.name });
-  const rec = F.recordWrites(page);
-  await form.to.treeIcon.click();
-  const tree = X.targetTree(page);
-  await expect(tree.root).toBeVisible({ timeout: 20_000 });
-  await expect(tree.mode).toContainText('Theo đơn vị');
-  await expect(tree.search).toHaveAttribute('placeholder', 'Nhập mã NV, tên NV, đơn vị để tìm...');
-  // Gốc "Tất cả nhân viên" kèm số NV, rồi tới công ty "Tiên Học Lễ" kèm số NV.
-  await expect(tree.item('Tất cả nhân viên').first()).toContainText(/Tất cả nhân viên\s*\d+/);
-  await expect(tree.item('Tiên Học Lễ').first()).toContainText(/\d+/);
-  await tree.mode.click();
-  await expect(tree.modeMenu).toBeVisible();
-  expect((await tree.modeOptions.allInnerTexts()).map(t => t.trim())).toEqual(['Theo đơn vị', 'Theo vị trí công việc', 'Theo nơi làm việc']);
-  await tree.mode.click();
-  for (const mode of ['Theo vị trí công việc', 'Theo nơi làm việc']) {
-    await X.switchTreeMode(page, mode);
-    F.note('Quan sát', `Cây "${mode}": ${await tree.items.count()} mục`);
-  }
-  // Tìm theo mã NV trong cây (chế độ Theo đơn vị).
-  await X.switchTreeMode(page, 'Theo đơn vị');
-  await tree.search.fill(PEOPLE.ngoai.code);
-  await tree.search.press('Enter');
-  const found = await tree.item(new RegExp(`${PEOPLE.ngoai.code}|${PEOPLE.ngoai.name}`)).first()
-    .waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
-  F.cxn(found, `Tìm "${PEOPLE.ngoai.code}" trong cây: ${found ? 'có dòng khớp' : 'cây không lọc theo mã NV'}`);
-  await page.keyboard.press('Escape');
-  await cancelForm(page, A.createForm(page).cancel);
-  await expect(page).toHaveURL(url => url.pathname.startsWith('/announcements/manager') && !url.pathname.endsWith('/create'), { timeout: 15_000 });
-  await F.waitForOutcome(page, { write: F.WRITE_PATHS.draft, timeout: 2_000 });
-  rec.stop();
-  expect(noCreateWrites(rec.writes), 'Mở cây rồi Hủy không gửi request tạo').toHaveLength(0);
+  const guard = await F.withAllWritesBlocked(page, async () => {
+    await A.openCreateForm(page);
+    const form = await A.chooseIssuerAndType(page, { issuer: ISSUER.name, type: TYPES.T1.name });
+    const rec = F.recordWrites(page);
+    await form.to.treeIcon.click();
+    const tree = X.targetTree(page);
+    await expect(tree.root).toBeVisible({ timeout: 20_000 });
+    await expect(tree.mode).toContainText('Theo đơn vị');
+    await expect(tree.search).toHaveAttribute('placeholder', 'Nhập mã NV, tên NV, đơn vị để tìm...');
+    // Gốc "Tất cả nhân viên" kèm số NV, rồi tới công ty "Tiên Học Lễ" kèm số NV.
+    await expect(tree.item('Tất cả nhân viên').first()).toContainText(/Tất cả nhân viên\s*\d+/);
+    await expect(tree.item('Tiên Học Lễ').first()).toContainText(/\d+/);
+    await tree.mode.click();
+    await expect(tree.modeMenu).toBeVisible();
+    expect((await tree.modeOptions.allInnerTexts()).map(t => t.trim())).toEqual(['Theo đơn vị', 'Theo vị trí công việc', 'Theo nơi làm việc']);
+    await tree.mode.click();
+    for (const mode of ['Theo vị trí công việc', 'Theo nơi làm việc']) {
+      await X.switchTreeMode(page, mode);
+      F.note('Quan sát', `Cây "${mode}": ${await tree.items.count()} mục`);
+    }
+    // Tìm theo mã NV trong cây (chế độ Theo đơn vị).
+    await X.switchTreeMode(page, 'Theo đơn vị');
+    await tree.search.fill(PEOPLE.ngoai.code);
+    await tree.search.press('Enter');
+    const found = await tree.item(new RegExp(`${PEOPLE.ngoai.code}|${PEOPLE.ngoai.name}`)).first()
+      .waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
+    F.cxn(found, `Tìm "${PEOPLE.ngoai.code}" trong cây: ${found ? 'có dòng khớp' : 'cây không lọc theo mã NV'}`);
+    await page.keyboard.press('Escape');
+    await cancelForm(page, A.createForm(page).cancel);
+    await expect(page).toHaveURL(url => url.pathname.startsWith('/announcements/manager') && !url.pathname.endsWith('/create'), { timeout: 15_000 });
+    await F.waitForOutcome(page, { write: F.WRITE_PATHS.draft, timeout: 2_000 });
+    rec.stop();
+    expect(noCreateWrites(rec.writes), 'Mở cây rồi Hủy không gửi request tạo').toHaveLength(0);
+  });
+  expect(guard.blocked, 'Ca chỉ đọc không gửi request ghi nào (đã chặn ở trình duyệt)').toEqual([]);
 });
 
 test('ANN-I07 Form tạo loại: mặc định Đối tượng tạo, Trạng thái và popover chọn vị trí duyệt', TAG_RO, async ({ as }) => {
   const { page } = await as('admin');
-  const form = await A.openTypeCreate(page);
-  const rec = F.recordWrites(page);
-  await expect(form.heading).toContainText('Tạo loại thông báo');
-  // §7.2: Đối tượng tạo thông báo mặc định là user hiện tại.
-  await expect(form.creators.badges).toHaveCount(1);
-  await expect(form.creators.badge(PEOPLE.admin.name)).toBeVisible();
-  await expect(form.status.active).toBeChecked();
-  await expect(form.status.inactive).not.toBeChecked();
-  await expect(form.status.root).toContainText('User có thể tạo loại thông báo này');
-  await expect(form.status.root).toContainText('Loại thông báo ngưng hoạt động sẽ không hiển thị khi tạo thông báo');
-  await expect(form.allowAddTo).not.toBeChecked();
-  await expect(form.allowAddCc).not.toBeChecked();
-  // §9.3 chưa khảo sát: popover "Thay đổi" vị trí duyệt.
-  await A.chooseTypeIssuer(page, ISSUER.name);
-  await form.rounds.add.click();
-  const round = form.rounds.round(1);
-  await expect(round.change).toBeVisible();
-  await round.change.click();
-  await expect(round.popover.root).toBeVisible();
-  for (const tab of ['Gần đây', 'Theo cây công ty', 'Theo vị trí công việc']) await expect(round.popover.tab(tab)).toBeVisible();
-  await round.popover.tab('Theo vị trí công việc').click();
-  await expect(round.popover.tab('Theo vị trí công việc')).toHaveClass(/active/);
-  await expect(round.popover.root.locator('li.combobox-user-group-list-item').first()).toBeVisible({ timeout: 15_000 }).catch(() => {});
-  F.note('Quan sát', `Tab Theo vị trí công việc: ${await round.popover.root.locator('li.combobox-user-group-list-item').count()} vị trí`);
-  await round.popover.close.click();
-  await cancelForm(page, form.cancel);
-  await expect(page).toHaveURL(url => !url.pathname.endsWith('/create'), { timeout: 15_000 });
-  await F.waitForOutcome(page, { write: F.WRITE_PATHS.type, timeout: 2_000 });
-  rec.stop();
-  expect(noCreateWrites(rec.writes), 'Hủy không gửi request tạo loại').toHaveLength(0);
+  const guard = await F.withAllWritesBlocked(page, async () => {
+    const form = await A.openTypeCreate(page);
+    const rec = F.recordWrites(page);
+    await expect(form.heading).toContainText('Tạo loại thông báo');
+    // §7.2: Đối tượng tạo thông báo mặc định là user hiện tại.
+    await expect(form.creators.badges).toHaveCount(1);
+    await expect(form.creators.badge(PEOPLE.admin.name)).toBeVisible();
+    await expect(form.status.active).toBeChecked();
+    await expect(form.status.inactive).not.toBeChecked();
+    await expect(form.status.root).toContainText('User có thể tạo loại thông báo này');
+    await expect(form.status.root).toContainText('Loại thông báo ngưng hoạt động sẽ không hiển thị khi tạo thông báo');
+    await expect(form.allowAddTo).not.toBeChecked();
+    await expect(form.allowAddCc).not.toBeChecked();
+    // §9.3 chưa khảo sát: popover "Thay đổi" vị trí duyệt.
+    await A.chooseTypeIssuer(page, ISSUER.name);
+    await form.rounds.add.click();
+    const round = form.rounds.round(1);
+    await expect(round.change).toBeVisible();
+    await round.change.click();
+    await expect(round.popover.root).toBeVisible();
+    for (const tab of ['Gần đây', 'Theo cây công ty', 'Theo vị trí công việc']) await expect(round.popover.tab(tab)).toBeVisible();
+    await round.popover.tab('Theo vị trí công việc').click();
+    await expect(round.popover.tab('Theo vị trí công việc')).toHaveClass(/active/);
+    await expect(round.popover.root.locator('li.combobox-user-group-list-item').first()).toBeVisible({ timeout: 15_000 }).catch(() => {});
+    F.note('Quan sát', `Tab Theo vị trí công việc: ${await round.popover.root.locator('li.combobox-user-group-list-item').count()} vị trí`);
+    await round.popover.close.click();
+    await cancelForm(page, form.cancel);
+    await expect(page).toHaveURL(url => !url.pathname.endsWith('/create'), { timeout: 15_000 });
+    await F.waitForOutcome(page, { write: F.WRITE_PATHS.type, timeout: 2_000 });
+    rec.stop();
+    expect(noCreateWrites(rec.writes), 'Hủy không gửi request tạo loại').toHaveLength(0);
+  });
+  expect(guard.blocked, 'Ca chỉ đọc không gửi request ghi nào (đã chặn ở trình duyệt)').toEqual([]);
 });
 
 test('ANN-I08 API đơn vị được ban hành (announcement_type/departments)', F.caseDetails(TAG_RO, { cxn: 'Q24 — Người dùng thường lấy đơn vị ban hành từ endpoint nào' }), async ({ as }) => {
