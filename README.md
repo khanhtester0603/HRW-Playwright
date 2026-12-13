@@ -196,10 +196,11 @@ khi giao `page` cho test. Mỗi test dùng phiên trình duyệt riêng, nhưng 
 phía máy chủ vẫn thuộc cùng tài khoản. Khi các case sửa cùng dữ liệu tài
 khoản, chạy tuần tự với `npm run test:zuizui -- --workers=1`.
 
-Khai báo các biến môi trường sau cho bộ kiểm tra trùng lịch LnD:
+Các case E2 của bộ kiểm tra trùng lịch LnD (TL-03/TL-18, TL-04, TL-05,
+TL-07-X, TL-07-Esc và TL-06) đăng nhập bằng tài khoản admin của role `default`.
 
-- Role `nv_a` (học viên) dùng `ZUIZUI_NV_A_USERNAME`, `ZUIZUI_NV_A_PASSWORD` và tùy chọn `ZUIZUI_NV_A_COMPANY`.
-- Role `nv_b` (quản lý lớp không phải admin) dùng `ZUIZUI_NV_B_USERNAME`, `ZUIZUI_NV_B_PASSWORD` và tùy chọn `ZUIZUI_NV_B_COMPANY`.
+- Role `nv_a` (học viên) dùng `ZUIZUI_NV_A_USERNAME`, `ZUIZUI_NV_A_PASSWORD` và tùy chọn `ZUIZUI_NV_A_COMPANY` để kiểm tra hộp thư trong TL-20.
+- Role `nv_b` chỉ dùng cho case cần quyền của quản lý lớp không phải admin. Case cần role này sẽ được bỏ qua nếu thiếu `ZUIZUI_NV_B_USERNAME` hoặc `ZUIZUI_NV_B_PASSWORD`. Có thể đặt thêm `ZUIZUI_NV_B_COMPANY`.
 - Khi không có `ZUIZUI_NV_A_COMPANY` / `ZUIZUI_NV_B_COMPANY`, cả hai role dùng `ZUIZUI_COMPANY` (mặc định "Tiên Học Lễ") để chọn công ty ở màn hình chọn công ty. `LND_DUPLICATE_SCHEDULE_FIXTURE` trỏ tới fixture QA của bộ kiểm tra.
 
 ### Tài khoản HaraWorks theo role

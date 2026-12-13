@@ -1,19 +1,31 @@
 const { readFileSync } = require('node:fs');
 const { checklist } = require('../../../fixtures/checklist');
 const { test: base, expect } = require('../../../fixtures/platform-test');
+const { accountForRole } = require('../../../environments/staging/accounts');
 const { login } = require('../../../environments/staging/pages/login-page');
 const { ClassManagementPage, DuplicateScheduleDialog, ScheduleNotificationFeed } = require('../../../environments/staging/pages/LND/lnd-class-pages');
 
 const nvA = { role: 'nv_a', name: 'Nguyễn Văn AI NV-A', employeeCode: 'HRW00959', employeeId: '2000001098410' };
 const nvB = { role: 'nv_b', name: 'Nguyễn Văn AI NV-B', employeeCode: 'HRW00960', employeeId: '2000001098411' };
 
-async function loginAs(page, { role }) {
+function roleEnvironmentAccount({ role }) {
   const prefix = `ZUIZUI_${role.toUpperCase()}`;
-  const company = process.env[`${prefix}_COMPANY`] || process.env.ZUIZUI_COMPANY;
-  const username = process.env[`${prefix}_USERNAME`];
-  const password = process.env[`${prefix}_PASSWORD`];
-  if (!username || !password) throw new Error(`Thiếu biến môi trường Zuizui cho role ${role}. Xem README.`);
-  await login(page, { username, password, company });
+  return {
+    company: process.env[`${prefix}_COMPANY`] || process.env.ZUIZUI_COMPANY,
+    username: process.env[`${prefix}_USERNAME`],
+    password: process.env[`${prefix}_PASSWORD`],
+  };
+}
+
+async function useRolePage(browser, account, use, contextOptions) {
+  const context = await browser.newContext(contextOptions);
+  try {
+    const page = await context.newPage();
+    await login(page, account);
+    await use(page);
+  } finally {
+    await context.close();
+  }
 }
 
 const test = base.extend({
@@ -21,18 +33,22 @@ const test = base.extend({
   screenshot: 'off',
   video: 'off',
   page: async ({ page }, use) => {
-    await loginAs(page, nvB);
+    const account = accountForRole('default');
+    await login(page, account);
     await use(page);
   },
   learnerPage: async ({ browser }, use) => {
-    const context = await browser.newContext();
-    try {
-      const page = await context.newPage();
-      await loginAs(page, nvA);
-      await use(page);
-    } finally {
-      await context.close();
+    const account = roleEnvironmentAccount(nvA);
+    if (!account.username || !account.password) {
+      throw new Error(`Thiếu biến môi trường Zuizui cho role ${nvA.role}. Xem README.`);
     }
+    await useRolePage(browser, account, use);
+  },
+  managerPage: async ({ browser, serviceWorkers }, use, testInfo) => {
+    const account = roleEnvironmentAccount(nvB);
+    testInfo.skip(!account.username || !account.password,
+      'Cần ZUIZUI_NV_B_USERNAME và ZUIZUI_NV_B_PASSWORD để chạy case quản lý lớp không phải admin.');
+    await useRolePage(browser, account, use, { serviceWorkers });
   },
 });
 

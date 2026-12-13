@@ -17,17 +17,20 @@ const exactText = (scope, text) => scope.getByText(text, { exact: true });
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const namedDialog = (page, name) => page.getByRole('dialog', { name, exact: true })
   .or(page.getByRole('dialog').filter({ has: exactText(page, name) }));
-const moreIcon = '[data-icon*="ellipsis"], [data-icon*="more"], svg[class*="ellipsis"], [class*="icon-more"], svg:has(circle:nth-of-type(3))';
+const classEditDrawer = (page, title) => page.locator('.class-edit-drawer').filter({
+  has: exactText(page.locator('.hrv-drawer-header'), title),
+}).filter({ visible: true });
+const lessonTimePicker = (page, drawer, label) => drawer.locator('.input-autofill').filter({
+  has: exactText(page, label),
+});
+const timeInput = picker => picker.getByPlaceholder('00:00', { exact: true });
+const subjectCombobox = drawer => drawer.getByRole('combobox', { name: /^Môn học(?:\s*\*)?$/ });
 
 async function selectMoreAction(page, scope, actionName) {
-  const more = scope.getByRole('button', { name: /^(?:…|⋯|⋮|\.\.\.|thao tác(?: khác)?|tùy chọn|thêm tùy chọn|more(?: actions| options)?)$/i })
-    .or(scope.locator(moreIcon).locator('xpath=ancestor::*[self::button or @role="button" or @tabindex="0"][1]'));
-  await more.click({ timeout: 8_000 });
-  await exactText(page, actionName).click({ timeout: 8_000 });
+  await scope.locator('.header-action-more').click({ timeout: 8_000 });
+  const items = page.locator('.lnd-action-popover:visible .action-popover__item');
+  await items.and(exactText(page, actionName)).click({ timeout: 8_000 });
 }
-const rowWithCell = (page, scope, name) => scope.getByRole('row').filter({
-  has: page.getByRole('cell', { name, exact: true }),
-});
 const learnerRow = (page, scope, { name, employeeCode }) => {
   const code = employeeCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return scope.getByRole('row')
@@ -91,13 +94,7 @@ class ClassManagementPage {
 
   async openScheduleEditor({ viaMenu = false } = {}) {
     if (viaMenu) {
-      // The saved E2 snapshot shows an unnamed image immediately after the tab group.
-      const afterTabs = exactText(this.content, 'Thảo luận/Câu hỏi')
-        .locator('xpath=../following-sibling::*[1]');
-      const menuTrigger = this.content.getByRole('img', { name: '', exact: true })
-        .and(afterTabs.or(afterTabs.locator('*')));
-      await menuTrigger.click({ timeout: 8_000 });
-      await exactText(this.page, EDIT_SCHEDULE_TITLE).click({ timeout: 8_000 });
+      await selectMoreAction(this.page, this.content, EDIT_SCHEDULE_TITLE);
     } else await button(this.content, EDIT_SCHEDULE_TITLE).click();
     const editor = new EditScheduleDrawer(this.page);
     await expect(editor.root).toBeVisible();
@@ -168,7 +165,7 @@ class ClassCreationPage {
   }
 }
 
-// The designs show the Add action but omit its form. Recheck the accessible field labels on handoff.
+// The add form in the class creation wizard has yet to be checked against the DOM.
 async function addClassSession(page, scope, { subject, date, start, end }) {
   await button(scope, 'Thêm tiết học').click();
   const form = namedDialog(page, 'Thêm tiết học');
@@ -181,22 +178,45 @@ async function addClassSession(page, scope, { subject, date, start, end }) {
   await expect(form).toBeHidden();
 }
 
+async function selectLessonDate(page, drawer, date) {
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(date);
+  const display = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(date);
+  if (!iso && !display) throw new Error(`Ngày học không hợp lệ: ${date}`);
+  const [year, month, day] = (iso ? iso.slice(1) : display.slice(1).reverse()).map(Number);
+  const target = new Date(year, month - 1, day);
+  if (target.getFullYear() !== year || target.getMonth() !== month - 1 || target.getDate() !== day) {
+    throw new Error(`Ngày học không hợp lệ: ${date}`);
+  }
+  await drawer.locator('.date__Time__Picker__Custom__V2__viewDate').click();
+  const calendar = page.getByRole('tooltip').filter({ has: page.getByRole('grid') });
+  const heading = calendar.getByRole('heading');
+  const currentLabel = /^Tháng (\d+)\s*\/\s*(\d+)$/.exec(await heading.innerText());
+  if (!currentLabel) throw new Error('Không đọc được tháng hiển thị trong lịch chọn ngày học');
+  const [, currentMonth, currentYear] = currentLabel;
+  const current = Number(currentYear) * 12 + Number(currentMonth) - 1;
+  const destination = year * 12 + month - 1;
+  const step = Math.sign(destination - current);
+  const monthLabel = index => `Tháng ${index % 12 + 1} / ${Math.floor(index / 12)}`;
+  for (let index = current; index !== destination; index += step) {
+    await button(calendar, step > 0 ? 'Next Month' : 'Previous Month').click();
+    await expect(heading).toHaveText(monthLabel(index + step));
+  }
+  await calendar.getByRole('gridcell', { name: target.toDateString(), exact: true }).click();
+}
+
 class EditScheduleDrawer {
   constructor(page) {
     this.page = page;
-    this.root = namedDialog(page, EDIT_SCHEDULE_TITLE);
+    this.root = classEditDrawer(page, EDIT_SCHEDULE_TITLE);
+    this.rows = this.root.locator('.schedule-item-students__table-row');
   }
 
   session(text) {
-    return rowWithCell(this.page, this.root, text);
+    return this.rows.filter({ has: exactText(this.page, text) });
   }
 
   lesson({ start, end }) {
-    const range = `${start} - ${end}`;
-    const rangeText = exactText(this.page, range);
-    const separateTimes = this.page.getByRole('cell')
-      .filter({ has: exactText(this.page, start) }).filter({ has: exactText(this.page, end) });
-    return this.root.getByRole('row').filter({ has: rangeText.or(separateTimes) });
+    return this.session(`${start} - ${end}`);
   }
 
   async openLessonEditor(times, actionName) {
@@ -212,7 +232,15 @@ class EditScheduleDrawer {
   }
 
   async addSession(session) {
-    await addClassSession(this.page, this.root, session);
+    await button(this.root, 'Thêm tiết học').click();
+    const form = classEditDrawer(this.page, 'Thêm tiết học');
+    await subjectCombobox(form).click();
+    await this.page.getByRole('option', { name: session.subject, exact: true }).click();
+    await selectLessonDate(this.page, form, session.date);
+    await timeInput(lessonTimePicker(this.page, form, 'Thời gian bắt đầu')).fill(session.start);
+    await timeInput(lessonTimePicker(this.page, form, 'Thời gian kết thúc')).fill(session.end);
+    await button(form, 'Thêm tiết học').click();
+    await expect(form).toBeHidden();
     await expect(this.session(session.drawerTime)).toBeVisible();
   }
 
@@ -224,10 +252,11 @@ class EditScheduleDrawer {
 
 class EditLessonDrawer {
   constructor(page) {
-    this.page = page;
-    this.root = namedDialog(page, EDIT_LESSON_TITLE);
-    this.start = this.root.getByRole('textbox', { name: /^Thời gian bắt đầu(?:\s*\*)?$/ });
-    this.end = this.root.getByRole('textbox', { name: /^Thời gian kết thúc(?:\s*\*)?$/ });
+    this.root = classEditDrawer(page, EDIT_LESSON_TITLE);
+    this.startPicker = lessonTimePicker(page, this.root, 'Thời gian bắt đầu');
+    this.endPicker = lessonTimePicker(page, this.root, 'Thời gian kết thúc');
+    this.start = timeInput(this.startPicker);
+    this.end = timeInput(this.endPicker);
   }
 
   async expectTime({ start, end }) {
@@ -236,18 +265,17 @@ class EditLessonDrawer {
   }
 
   async setTime(session) {
-    for (const [field, value] of [[this.start, session.start], [this.end, session.end]]) {
-      await field.click();
-      await exactText(this.page, value).filter({ visible: true }).click();
+    for (const [picker, value] of [[this.startPicker, session.start], [this.endPicker, session.end]]) {
+      await timeInput(picker).click();
+      const options = picker.locator('.hrv-date-time-picker-input-menu-item');
+      await exactText(options, value).filter({ visible: true }).click();
     }
     await this.expectTime(session);
   }
 
   async expectLesson({ date, subject }) {
-    await expect(this.root.getByLabel(/^Ngày học(?:\s*\*)?$/)).toHaveValue(date);
-    const subjectField = this.root.getByRole('combobox', { name: /^Môn học(?:\s*\*)?$/ });
-    await expect(subjectField).toBeVisible();
-    await expect(exactText(this.root, subject)).toBeVisible();
+    await expect(this.root.locator('.date__Time__Picker__Custom__V2__item--stringDate')).toHaveText(date);
+    await expect(subjectCombobox(this.root)).toHaveValue(subject);
   }
 
   async apply() {
