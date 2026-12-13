@@ -14,6 +14,7 @@ function runStamp(date = new Date()) {
 
 // Đặt ANN_RUN để dùng lại cùng một hậu tố.
 const RUN = process.env.ANN_RUN || runStamp();
+if (!/^\d{12}$/.test(RUN)) throw new Error('ANN_RUN phải có định dạng yyyyMMddHHmm.');
 // Worker khởi động lại (sau test lỗi) kế thừa env của tiến trình chính: giữ cùng RUN trong một lần chạy.
 process.env.ANN_RUN = RUN;
 
@@ -65,7 +66,17 @@ function annAccount(role) {
   };
 }
 
+function missingAnnAccount(role) {
+  const account = annAccount(role);
+  const person = PEOPLE[role];
+  const prefix = `ZUIZUI_ANN_${role.toUpperCase()}`;
+  const missing = [];
+  if (!account.username) missing.push(`${prefix}_USERNAME hoặc ${person.usernameVar}`);
+  if (!account.password) missing.push(`${prefix}_PASSWORD hoặc ${person.passwordVar}`);
+  return missing;
+}
+
 const title = caseId => `AITEST TB ${RUN} ${caseId}`;
 const content = () => `AITEST nội dung ${RUN}`;
 
-module.exports = { ANN_BASE_URL, RUN, runStamp, ISSUER, TYPES, PEOPLE, annAccount, title, content };
+module.exports = { ANN_BASE_URL, RUN, runStamp, ISSUER, TYPES, PEOPLE, annAccount, missingAnnAccount, title, content };

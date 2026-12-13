@@ -49,14 +49,13 @@ function createForm(page) {
     attachments: root.locator('.attach-file__list li'),
     time: {
       root: time,
-      // Radio name="inputStartedAt": [0] từ khi được duyệt, [1] tùy chỉnh. Tên ARIA của radio tùy chỉnh đổi thành
-      // giá trị ngày giờ sau khi chọn, nên lấy theo thứ tự.
-      startOnApprove: time.locator('input[name="inputStartedAt"]').nth(0),
-      startCustom: time.locator('input[name="inputStartedAt"]').nth(1),
+      // Radio nằm trong <label> của lựa chọn: lấy theo nhãn. Nhãn "Tùy chỉnh" đổi thành ngày giờ sau khi chọn, nên
+      // radio tùy chỉnh / chọn ngày lấy theo label có ô chọn ngày (.hrv-daterangepicker) bên trong.
+      startOnApprove: time.locator('label.next-label').filter({ hasText: 'Bắt đầu hiệu lực từ khi được duyệt' }).locator('input[name="inputStartedAt"]'),
+      startCustom: time.locator('label.next-label').filter({ has: page.locator('input[name="inputStartedAt"]') }).filter({ has: page.locator('.hrv-daterangepicker') }).locator('input[name="inputStartedAt"]'),
       startPicker: time.locator('.hrv-daterangepicker').first(),
-      // Radio name="inputEndedAt": [0] Chưa xác định thời hạn, [1] Vui lòng chọn (ngày giờ).
-      endUnlimited: time.locator('input[name="inputEndedAt"]').nth(0),
-      endCustom: time.locator('input[name="inputEndedAt"]').nth(1),
+      endUnlimited: time.locator('label.next-label').filter({ hasText: 'Chưa xác định thời hạn' }).locator('input[name="inputEndedAt"]'),
+      endCustom: time.locator('label.next-label').filter({ has: page.locator('input[name="inputEndedAt"]') }).filter({ has: page.locator('.hrv-daterangepicker') }).locator('input[name="inputEndedAt"]'),
       endPicker: time.locator('label.end-date .hrv-daterangepicker'),
     },
     comment: {

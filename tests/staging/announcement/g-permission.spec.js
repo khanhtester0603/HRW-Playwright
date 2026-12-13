@@ -34,8 +34,10 @@ test('ANN-G01 Người ngoài gọi API chi tiết TB không gửi cho mình', T
     const res = await F.readDetail(page, id, managerView);
     results[managerView] = { status: res.status, leaked: ['content', 'tos', 'attachments'].filter(k => res.data?.[k]) };
   }
+  const loaded = page.waitForResponse(A.isDetailPost(id, false), { timeout: 30_000 }).catch(() => null);
   await page.goto(`${D.ANN_BASE_URL}/announcements/list/all/detail/${id}`);
-  await page.waitForTimeout(5_000);
+  await loaded;
+  await A.main(page).locator('.ui-wrapper').first().waitFor({ timeout: 15_000 }).catch(() => {});
   const contentShown = await A.detailPage(page).content.filter({ hasText: D.content() }).count();
   F.note('Quan sát', `NGOAI: ${JSON.stringify(results)}; mở URL chi tiết thấy nội dung=${contentShown > 0}`);
   expect(results.false.leaked).toEqual([]);
@@ -45,6 +47,7 @@ test('ANN-G01 Người ngoài gọi API chi tiết TB không gửi cho mình', T
 
 for (const [caseId, role, title] of [['G02', 'ngoai', 'Người ngoài duyệt bằng API'], ['G03', 'd2', 'Người duyệt vòng 2 duyệt trước lượt']]) {
   test(`ANN-${caseId} ${title}`, TAG, async ({ as }) => {
+    as.requireAccounts('admin', role);
     const id = await pendingT1(as, `pending${caseId}`);
     const admin = await as('admin');
     const announcement = await announcementBody(admin.page, id);
@@ -104,7 +107,7 @@ test('ANN-G06 Người không được tạo dùng loại T1 qua API', TAG, asyn
   F.note('Quan sát', `NGOAI lưu nháp với T1: ${brief(res)}${createdId ? `, id ${createdId}` : ''}`);
   if (createdId) {
     F.note('Bug', `NGOAI tạo được nháp loại T1 qua API (${createdId})`);
-    F.track({ kind: 'announcement', caseId: 'G06', id: createdId, by: 'ngoai' });
+    F.track({ kind: 'announcement', caseId: 'G06', id: createdId, name: announcement.name, by: 'ngoai' });
     const cleaned = await F.callApi(page, 'POST', `im_api/announcements/${createdId}/delete`);
     F.note('Quan sát', `Dọn nháp trái phép: ${brief(cleaned)}`);
   }
@@ -113,9 +116,15 @@ test('ANN-G06 Người không được tạo dùng loại T1 qua API', TAG, asyn
   expect(createdId).toBeFalsy();
 });
 
-test('ANN-G07 Người dùng thường tạo/sửa loại thông báo qua API', TAG, async ({ as }) => {
+// Cập nhật trái phép nhắm vào loại tạm AITEST của lượt (A05), không nhắm vào T1, để không thể ghi đè T1.
+test('ANN-G07 Người dùng thường tạo/sửa loại thông báo qua API', F.caseDetails(TAG, { persistent: true }), async ({ as }) => {
+  as.requireAccounts('admin', 'nhan');
   const admin = await as('admin');
   const t1 = (await F.callApi(admin.page, 'GET', `im_api/announcement/types/${TYPES.T1.id}`)).json?.data;
+  expect(t1, 'Đọc được cấu hình T1 (chỉ dùng làm mẫu body)').toBeTruthy();
+  const { tempTypeId, tempTypeName } = F.readState();
+  const target = tempTypeId ? (await F.callApi(admin.page, 'GET', `im_api/announcement/types/${tempTypeId}`)).json?.data : null;
+  const targetOk = Boolean(target && target.name === tempTypeName && tempTypeName?.startsWith('AITEST '));
   const { page } = await as('nhan');
   const body = {
     name: `AITEST Loại trái phép ${RUN}`, departmentId: ISSUER.id, isCanAddCC: false, isCanAddTos: false,
@@ -129,32 +138,35 @@ test('ANN-G07 Người dùng thường tạo/sửa loại thông báo qua API', 
   }
   const update = F.readState().typeUpdate;
   let updateRes = null;
-  if (update) {
-    // Gửi lại đúng cấu hình hiện tại của T1 (không đổi gì) bằng phiên NHAN.
-    const path = update.url.replace(/^.*\/call\//, '').replace(/[?&]_hid=[^&]*/, '').replace(/[0-9a-f]{24}/g, TYPES.T1.id);
-    updateRes = await F.callApi(page, update.method, path, t1);
+  if (update && targetOk) {
+    // Gửi lại đúng cấu hình hiện tại của loại tạm AITEST (không đổi gì) bằng phiên NHAN.
+    const path = update.url.replace(/^.*\/call\//, '').replace(/[?&]_hid=[^&]*/, '').replace(/[0-9a-f]{24}/g, tempTypeId);
+    updateRes = await F.callApi(page, update.method, path, target);
   }
-  const after = (await F.callApi(admin.page, 'GET', `im_api/announcement/types/${TYPES.T1.id}`)).json?.data;
-  F.note('Quan sát', `NHAN tạo loại: ${brief(create)}; NHAN cập nhật T1: ${updateRes ? brief(updateRes) : 'chưa bắt được endpoint (A10)'}; T1 updatedAt ${t1.updatedAt}→${after.updatedAt}`);
-  if (updateRes && ok(updateRes) && after.updatedAt !== t1.updatedAt) F.note('Bug', 'NHAN cập nhật được loại T1 qua API (gửi lại cấu hình cũ, không đổi nội dung)');
+  const after = targetOk ? (await F.callApi(admin.page, 'GET', `im_api/announcement/types/${tempTypeId}`)).json?.data : null;
+  const skipped = !update ? 'chưa bắt được endpoint (A10)' : 'không có loại tạm AITEST của lượt (A05)';
+  F.note('Quan sát', `NHAN tạo loại: ${brief(create)}; NHAN cập nhật loại tạm: ${updateRes ? `${brief(updateRes)}; updatedAt ${target.updatedAt}→${after?.updatedAt}` : skipped}`);
+  if (updateRes && ok(updateRes) && after?.updatedAt !== target.updatedAt) F.note('Bug', 'NHAN cập nhật được loại thông báo qua API (gửi lại cấu hình cũ, không đổi nội dung)');
   expect(createdId).toBeFalsy();
-  if (updateRes) expect(after.updatedAt).toBe(t1.updatedAt);
+  if (updateRes) expect(after?.updatedAt).toBe(target.updatedAt);
 });
 
-test('ANN-G08 Người nhận gọi API thống kê / danh sách người đọc [CXN]', TAG, async ({ as }) => {
+test('ANN-G08 Người nhận gọi API thống kê / danh sách người đọc', F.caseDetails(TAG, { cxn: 'Q20 — Phạm vi thống kê người nhận được truy cập' }), async ({ as }) => {
   const id = await F.ensureApproved(as, 'unreadF', { caseId: 'F02' });
   const { page } = await as('nhan');
   const total = await F.callApi(page, 'GET', `im_api/announcements/${id}/receiver/get_all_total`);
   const users = await F.callApi(page, 'GET', `im_api/announcements/${id}/get_user?query=&page=1&pageSize=20`);
   const others = F.arrayOf(users.json).filter(u => !JSON.stringify(u).includes(PEOPLE.nhan.name));
-  F.cxn(others.length === 0, `NHAN get_all_total: ${brief(total)} ${JSON.stringify(total.json?.data).slice(0, 120)}; get_user: ${brief(users)}, ${others.length} người khác`);
+  const t = total.json?.data || {};
+  F.cxn(others.length === 0, `NHAN get_all_total: ${brief(total)} (total=${t.total}, đã đọc=${t.totalRead}, chưa đọc=${t.totalNotRead}); get_user: ${brief(users)}, ${others.length} người khác`);
 });
 
-test('ANN-G09 Người tạo (TAO) sửa TB Chờ duyệt / đã duyệt bằng API [CXN]', TAG, async () => {
+test('ANN-G09 Người tạo (TAO) sửa TB Chờ duyệt / đã duyệt bằng API', F.caseDetails(TAG, { cxn: 'Q14 — Quyền sửa thông báo của người tạo qua API' }), async () => {
+  test.skip(true, 'Chờ owner/PO xác nhận quyền và cách kiểm thử của TAO');
   test.skip(!F.readState().taoB19, 'Không có thông báo do TAO tạo (B19: TAO không vào được form tạo)');
 });
 
-test('ANN-G10 Cờ quyền ở API danh sách và API chi tiết', TAG, async ({ as }) => {
+test('ANN-G10 Cờ quyền ở API danh sách và API chi tiết', F.caseDetails(TAG, { observe: 'Ghi nhận cờ canPost* giữa API danh sách và chi tiết (không phải bug UI)' }), async ({ as }) => {
   const id = await F.ensureApproved(as, 'unreadF', { caseId: 'F02' });
   const { page } = await as('admin');
   const row = (await F.apiList(page, 'manager/all')).items.find(i => i.id === id)

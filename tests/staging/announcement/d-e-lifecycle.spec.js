@@ -22,18 +22,20 @@ async function managerListBadge(page, id) {
 }
 
 // Ghi lại request ghi trong khi chạy fn (dùng để bắt endpoint mới và kiểm "không có request ghi").
+// Sau fn chờ tín hiệu request ghi tới thông báo (về sớm nếu có), tối đa 2 giây, thay vì ngủ cố định.
+const ANNOUNCEMENT_WRITE = /\/im_api\/announcements\/([0-9a-f]{24}\/(comment|expired|delete|starred)|withdrawn|approved|reject)\b/;
 async function withWrites(page, fn) {
   const rec = F.recordWrites(page);
   try {
     await fn();
-    await page.waitForTimeout(1_500);
+    await F.waitForOutcome(page, { write: ANNOUNCEMENT_WRITE, timeout: 2_000 });
   } finally {
     rec.stop();
   }
   return rec.writes;
 }
 
-test('ANN-D01 Chưa hiệu lực: hiển thị theo từng màn [CXN]', TAG_D, async ({ as }) => {
+test('ANN-D01 Chưa hiệu lực: hiển thị theo từng màn', F.caseDetails(TAG_D, { cxn: 'Q6 — Người nhận thấy thông báo chưa hiệu lực. Q8 — Badge chi tiết.' }), async ({ as }) => {
   const start = F.dayAt(1, 8, 0);
   const id = F.readState().futureB13 || await F.ensureApproved(as, 'futureD01', {
     caseId: 'D01', type: 'T2',
@@ -123,7 +125,7 @@ test('ANN-D05 Modal Chỉnh sửa thời gian: Đóng không lưu', TAG_D, async
   expect((await F.readDetail(page, id)).data.endedAt).toBe(before);
 });
 
-test('ANN-D06 Lệch badge danh sách và chi tiết quản lý [CXN]', TAG_D, async ({ as }, testInfo) => {
+test('ANN-D06 Lệch badge danh sách và chi tiết quản lý', F.caseDetails(TAG_D, { cxn: 'Q8 — Badge chi tiết so với danh sách' }), async ({ as }, testInfo) => {
   const id = F.readState().expiredD03;
   test.skip(!id, 'Chưa có thông báo Hết hiệu lực (D03)');
   const { page } = await as('admin');
@@ -170,7 +172,7 @@ test('ANN-E02 Thu hồi kèm lý do', TAG_E, async ({ as }) => {
   await expect(detail.history.root).toContainText(reason);
 });
 
-test('ANN-E03 Thu hồi không nhập lý do [CXN]', TAG_E, async ({ as }) => {
+test('ANN-E03 Thu hồi không nhập lý do', F.caseDetails(TAG_E, { cxn: 'Q4 — Lý do thu hồi bắt buộc' }), async ({ as }) => {
   const id = await F.ensureApproved(as, 'activeE03', { caseId: 'E03' });
   const { page } = await as('admin');
   await A.gotoManagerDetail(page, id);
@@ -182,7 +184,7 @@ test('ANN-E03 Thu hồi không nhập lý do [CXN]', TAG_E, async ({ as }) => {
   if (withdrawn.length) F.track({ kind: 'withdrawn-empty-reason', caseId: 'E03', id });
 });
 
-test('ANN-E04 Người nhận sau khi thu hồi [CXN]', TAG_E, async ({ as }) => {
+test('ANN-E04 Người nhận sau khi thu hồi', F.caseDetails(TAG_E, { cxn: 'Q5 — Tab người nhận thấy thông báo đã thu hồi' }), async ({ as }) => {
   const id = F.readState().withdrawnE02;
   test.skip(!id, 'Chưa có thông báo Đã thu hồi (E02)');
   const { page } = await as('nhan');
@@ -190,13 +192,15 @@ test('ANN-E04 Người nhận sau khi thu hồi [CXN]', TAG_E, async ({ as }) =>
   for (const [name, path] of [['Tất cả', 'list/all'], ['Đang hiệu lực', 'list/all/activatings'], ['Đã đọc', 'list/all/readed']]) {
     tabs[name] = await F.apiListHas(page, path, id);
   }
+  const loaded = page.waitForResponse(A.isDetailPost(id, false), { timeout: 30_000 }).catch(() => null);
   await A.gotoAnnouncement(page, `/announcements/list/all/detail/${id}`).catch(() => {});
-  await page.waitForTimeout(3_000);
+  await loaded;
+  await expect(A.detailPage(page).header.title.or(A.main(page).getByText(/không|lỗi|quyền/i)).first()).toBeVisible({ timeout: 15_000 }).catch(() => {});
   const detail = (await A.main(page).innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
   F.cxn(!tabs['Đang hiệu lực'], `NHAN thấy TB đã thu hồi ở: ${JSON.stringify(tabs)}; mở chi tiết: "${detail}" (Q5)`);
 });
 
-test('ANN-E05 Menu ⋯ ở trạng thái Đã thu hồi', TAG_E, async ({ as }) => {
+test('ANN-E05 Menu ⋯ ở trạng thái Đã thu hồi', F.caseDetails(TAG_E, { observe: 'Tài liệu chưa mở menu ⋯ ở Đã thu hồi: chỉ ghi lại các mục' }), async ({ as }) => {
   const id = F.readState().withdrawnE02;
   test.skip(!id, 'Chưa có thông báo Đã thu hồi (E02)');
   const { page } = await as('admin');
@@ -251,7 +255,7 @@ test('ANN-E08 Xóa TB đã từ chối', TAG_E, async ({ as }) => {
   expect(await F.apiListHas(page, 'manager/all', id)).toBe(false);
 });
 
-test('ANN-E09 Xóa nháp [CXN]', TAG_E, async ({ as }) => {
+test('ANN-E09 Xóa nháp', F.caseDetails(TAG_E, { cxn: 'Q7 — Cách xóa nháp' }), async ({ as }) => {
   const { page } = await as('admin');
   const { id } = await F.createAnnouncement(page, { caseId: 'E09', action: 'Lưu nháp' });
   const { data } = await F.readDetail(page, id);
@@ -324,7 +328,8 @@ test('ANN-E12 Tùy chỉnh bình luận: Hủy', TAG_E, async ({ as }) => {
   expect((await F.readDetail(page, id)).data.isComment).toBe(before);
 });
 
-test('ANN-E13 Người tạo không phải admin: các thao tác sau duyệt [CXN]', TAG_E, async ({ as }) => {
+test('ANN-E13 Người tạo không phải admin: các thao tác sau duyệt', F.caseDetails(TAG_E, { cxn: 'Q14 — Quyền thao tác sau duyệt của người tạo' }), async ({ as }) => {
+  test.skip(true, 'Chờ owner/PO xác nhận quyền và cách kiểm thử của TAO');
   const taoId = F.readState().taoB19;
   test.skip(!taoId, 'Không có thông báo do TAO tạo (B19: TAO không vào được form tạo)');
   const { page } = await as('tao');

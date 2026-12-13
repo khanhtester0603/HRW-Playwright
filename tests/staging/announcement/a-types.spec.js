@@ -32,30 +32,42 @@ async function typeOptionsInCreateForm(page) {
   const form = A.createForm(page);
   await form.issuer.trigger.click();
   await form.issuer.search.fill(ISSUER.name);
-  await page.waitForTimeout(1_000);
+  // Chờ danh sách đơn vị lọc xong có HRW_QC (tối đa 10 giây; tài khoản không được ban hành HRW_QC thì hết giờ rồi đi tiếp).
+  await expect.poll(async () => (await form.issuer.options.allInnerTexts()).map(t => t.trim()).includes(ISSUER.name), { timeout: 10_000 }).toBe(true).catch(() => {});
   const units = (await form.issuer.options.allInnerTexts()).map(t => t.trim());
   if (!units.includes(ISSUER.name)) {
     await A.closeUiSelect(form.issuer);
     return { access: true, units, types: null };
   }
+  // Chọn đơn vị thì form gọi lại API tìm loại theo đơn vị: chờ đúng response của HRW_QC trước khi đọc dropdown
+  // (đọc sớm sẽ thấy danh sách loại cũ).
+  const typesLoaded = page.waitForResponse(r => r.url().includes('announcement_type/search') && r.url().includes(`departmentId=${ISSUER.id}`), { timeout: 15_000 }).catch(() => null);
   await form.issuer.option(ISSUER.name).first().click();
+  await typesLoaded;
   await form.type.trigger.click();
   await expect(form.type.menu).toBeVisible();
-  await page.waitForTimeout(800);
+  // Menu Loại hiện vòng tải (.loading-box) tới khi API tìm loại trả về.
+  await expect(form.type.menu.locator('.loading-box')).toHaveCount(0, { timeout: 15_000 });
   const types = (await form.type.options.allInnerTexts()).map(t => t.trim());
   await A.closeUiSelect(form.type);
   return { access: true, units, types };
 }
 
-// Tìm id loại theo tên trên trang danh sách loại (href của dòng chứa /edit/<id>).
-// name có thể là tiền tố ("AITEST Loại tạm") để lấy loại tạm của lần chạy trước.
+// Tìm đúng tên loại trên trang danh sách (href của dòng chứa /edit/<id>).
 async function findTypeId(page, name) {
   await A.gotoTypeList(page);
   await A.searchTypes(page, name);
-  await page.waitForTimeout(1_500);
-  const link = A.typeList(page).rows.filter({ hasText: name.slice(0, 20) }).first();
-  if (!await link.count()) return null;
+  const link = A.typeList(page).rows.filter({ has: page.getByText(name, { exact: true }) });
+  await link.first().waitFor({ timeout: 10_000 }).catch(() => {});
+  if (await link.count() !== 1) return null;
   return (await link.getAttribute('href'))?.match(/[0-9a-f]{24}/)?.[0] || null;
+}
+
+// Chạy fn (đổi bộ lọc) và chờ API danh sách loại tải lại.
+async function reloadTypes(page, fn) {
+  const loaded = page.waitForResponse(r => r.url().includes('/im_api/settings/announcementtypes') && r.request().method() === 'GET', { timeout: 30_000 });
+  await fn();
+  await loaded;
 }
 
 async function typeDetail(page, id) {
@@ -68,8 +80,7 @@ test('ANN-A01 Danh sách loại hiển thị đủ cột và loại AITEST', TAG
   const { page } = await as('admin');
   const list = await A.gotoTypeList(page);
   for (const col of Object.values(list.columns)) await expect(col).toBeVisible();
-  await A.chooseUiSelect(list.issuer, ISSUER.name, { search: ISSUER.name });
-  await page.waitForTimeout(1_500);
+  await reloadTypes(page, () => A.chooseUiSelect(list.issuer, ISSUER.name, { search: ISSUER.name }));
   for (const [key, status] of [['T1', 'Đang hoạt động'], ['T2', 'Đang hoạt động'], ['T3', 'Ngưng hoạt động']]) {
     const row = A.typeRow(list.rowById(TYPES[key].id));
     await expect(row.root, `${key} có trong danh sách`).toBeVisible();
@@ -81,14 +92,12 @@ test('ANN-A01 Danh sách loại hiển thị đủ cột và loại AITEST', TAG
 test('ANN-A02 Lọc loại theo trạng thái', TAG, async ({ as }) => {
   const { page } = await as('admin');
   const list = await A.gotoTypeList(page);
-  await A.chooseUiSelect(list.status, 'Ngưng hoạt động');
-  await page.waitForTimeout(1_500);
+  await reloadTypes(page, () => A.chooseUiSelect(list.status, 'Ngưng hoạt động'));
   await A.searchTypes(page, 'AITEST TB');
   await expect(list.rowById(TYPES.T3.id)).toBeVisible();
   await expect(list.rowById(TYPES.T1.id)).toHaveCount(0);
   await expect(list.rowById(TYPES.T2.id)).toHaveCount(0);
-  await A.chooseUiSelect(list.status, 'Đang hoạt động');
-  await page.waitForTimeout(1_500);
+  await reloadTypes(page, () => A.chooseUiSelect(list.status, 'Đang hoạt động'));
   await expect(list.rowById(TYPES.T1.id)).toBeVisible();
   await expect(list.rowById(TYPES.T2.id)).toBeVisible();
   await expect(list.rowById(TYPES.T3.id)).toHaveCount(0);
@@ -124,7 +133,7 @@ test('ANN-A04 Trang sửa loại "Tất cả X" (T2)', TAG, async ({ as }) => {
   await expect(form.rounds.round(1).selected).toHaveText('Tất cả JOB-AITEST-2');
 });
 
-test('ANN-A05 Tạo loại mới 1 vòng, lưu thành công', TAG, async ({ as }) => {
+test('ANN-A05 Tạo loại mới 1 vòng, lưu thành công', F.caseDetails(TAG, { persistent: true }), async ({ as }) => {
   const { page } = await as('admin');
   const form = await A.openTypeCreate(page);
   await form.name.fill(TEMP_TYPE);
@@ -141,11 +150,16 @@ test('ANN-A05 Tạo loại mới 1 vòng, lưu thành công', TAG, async ({ as }
   await form.save.click();
   const json = await (await saved).json();
   expect(json?.error, `Tạo loại: ${json?.message || ''}`).toBeFalsy();
+  tempTypeId = json?.data?.id;
+  if (tempTypeId) F.track({ kind: 'type', caseId: 'A05', id: tempTypeId, name: TEMP_TYPE });
   const toast = await A.feedback(page).toast.first().innerText({ timeout: 5_000 }).catch(() => '(không bắt được toast)');
   await expect(page).toHaveURL(/\/settings\/announcementtypes\/?$/, { timeout: 15_000 });
-  tempTypeId = json?.data?.id || await findTypeId(page, TEMP_TYPE);
+  if (!tempTypeId) {
+    tempTypeId = await findTypeId(page, TEMP_TYPE);
+    F.track({ kind: 'type', caseId: 'A05', id: tempTypeId, name: TEMP_TYPE });
+  }
   expect(tempTypeId, 'Tìm thấy loại mới trong danh sách').toBeTruthy();
-  F.track({ kind: 'type', caseId: 'A05', id: tempTypeId, name: TEMP_TYPE });
+  F.saveState({ tempTypeId, tempTypeName: TEMP_TYPE });
   const detail = await typeDetail(page, tempTypeId);
   expect(detail?.name).toBe(TEMP_TYPE);
   expect(detail.departmentId).toBe(ISSUER.id);
@@ -156,7 +170,8 @@ test('ANN-A05 Tạo loại mới 1 vòng, lưu thành công', TAG, async ({ as }
   F.note('Quan sát', `Vòng #1 tự thêm: "${firstRound}" (tài liệu: vị trí quản lý của đơn vị)`);
 });
 
-test('ANN-A06 Validation form loại: thiếu tên / đơn vị / vòng duyệt [CXN]', TAG, async ({ as }) => {
+// Request tạo loại bị chặn (abort) ở trình duyệt: ca chỉ kiểm form có chặn hay không, không tạo loại trên staging.
+test('ANN-A06 Validation form loại: thiếu tên / đơn vị / vòng duyệt', F.caseDetails(TAG, { cxn: 'Q16 — Trường bắt buộc khi tạo loại thông báo' }), async ({ as }) => {
   const { page } = await as('admin');
   const outcomes = [];
   for (const missing of ['tên', 'đơn vị', 'vòng duyệt']) {
@@ -168,23 +183,16 @@ test('ANN-A06 Validation form loại: thiếu tên / đơn vị / vòng duyệt 
       if (missing !== 'vòng duyệt') await form.rounds.add.click();
     }
     await A.pickTarget(form.to, PEOPLE.nhan.code, PEOPLE.nhan.code);
-    const response = page.waitForResponse(r => F.WRITE_PATHS.type.test(r.url()) && r.request().method() === 'POST', { timeout: 5_000 }).catch(() => null);
-    await form.save.click();
-    const res = await response;
-    await page.waitForTimeout(1_500);
+    const outcome = await F.withWritesBlocked(page, F.WRITE_PATHS.type, async () => {
+      await form.save.click();
+      return F.waitForOutcome(page, { write: F.WRITE_PATHS.type, ui: [A.feedback(page).toast, form.root.locator('.text-danger, .error-message, .has-error')] });
+    });
     const toasts = (await A.feedback(page).toast.allInnerTexts()).join(' | ');
-    const json = res ? await res.json().catch(() => null) : null;
-    const created = Boolean(res && json && !json.error);
-    if (created) {
-      const id = json?.data?.id || await findTypeId(page, name);
-      F.track({ kind: 'type', caseId: 'A06', id, name, missing });
-      F.note('Cần xác nhận', `Thiếu ${missing} vẫn tạo được loại "${name}" (${id || 'không rõ id'}), dọn: chuyển Ngưng hoạt động`);
-    }
-    outcomes.push({ missing, request: Boolean(res), created, message: json?.message || toasts });
+    outcomes.push({ missing, request: outcome === 'write', message: toasts });
   }
-  const summary = outcomes.map(o => `thiếu ${o.missing}: ${o.request ? (o.created ? 'server TẠO loại' : `server từ chối "${o.message}"`) : `chặn ở form "${o.message}"`}`).join('; ');
+  const summary = outcomes.map(o => `thiếu ${o.missing}: ${o.request ? 'form VẪN gửi request tạo (đã chặn, server không nhận)' : `chặn ở form "${o.message}"`}`).join('; ');
   // [CXN]: danh sách trường bắt buộc chưa được tài liệu xác nhận → chỉ ghi lại, không fail cứng.
-  F.cxn(outcomes.every(o => !o.created), summary);
+  F.cxn(outcomes.every(o => !o.request), summary);
 });
 
 test('ANN-A07 Form tạo loại: chọn đơn vị rồi "Thêm vòng duyệt", Hủy không tạo', TAG, async ({ as }) => {
@@ -195,18 +203,21 @@ test('ANN-A07 Form tạo loại: chọn đơn vị rồi "Thêm vòng duyệt", 
   await form.rounds.add.click();
   await expect(form.rounds.round(1).selected).toBeVisible();
   await expect(form.rounds.round(1).change).toBeVisible();
-  await page.waitForTimeout(1_500);
+  // Vòng #2 (nếu có) được thêm cùng lúc với vòng #1: chờ khối vòng duyệt ổn định số lượng.
+  await expect.poll(() => form.rounds.items.count(), { timeout: 3_000 }).toBeGreaterThan(1).catch(() => {});
   const count = await form.rounds.items.count();
   F.cxn(count === 2, `Sau lần bấm đầu có ${count} vòng; vòng #1 = "${await form.rounds.round(1).selected.innerText()}" (tài liệu: thêm #1 + #2 trống)`);
   const rec = F.recordWrites(page);
   await form.cancel.click();
-  await page.waitForTimeout(2_000);
+  await expect(page).toHaveURL(url => !url.pathname.endsWith('/create'), { timeout: 15_000 }).catch(() => {});
+  await F.waitForOutcome(page, { write: F.WRITE_PATHS.type, timeout: 2_000 });
   rec.stop();
   expect(rec.writes.filter(w => F.WRITE_PATHS.type.test(w.url)), 'Hủy không gửi request tạo loại').toHaveLength(0);
 });
 
-test('ANN-A08 Giới hạn "Đối tượng tạo thông báo" của T1', TAG, async ({ as }) => {
+test('ANN-A08 Giới hạn "Đối tượng tạo thông báo" của T1', F.caseDetails(TAG, { issue: 'ANN-A08 — Q13 — T1 xuất hiện cho D1 và NHAN ngoài đối tượng tạo đã cấu hình' }), async ({ as }) => {
   const expectations = { tao: true, d1: false, nhan: false, d2: false, ngoai: false };
+  as.requireAccounts(...Object.keys(expectations));
   const rows = [];
   for (const [role, shouldSee] of Object.entries(expectations)) {
     const { page } = await as(role);
@@ -230,6 +241,7 @@ test('ANN-A08 Giới hạn "Đối tượng tạo thông báo" của T1', TAG, a
 });
 
 test('ANN-A09 Loại Ngưng hoạt động (T3) không hiện trong form tạo', TAG, async ({ as }) => {
+  as.requireAccounts('admin', 'tao');
   const seen = [];
   for (const role of ['admin', 'tao']) {
     const { page } = await as(role);
@@ -243,11 +255,12 @@ test('ANN-A09 Loại Ngưng hoạt động (T3) không hiện trong form tạo',
   F.note('Quan sát', seen.join(' | '));
 });
 
-test('ANN-A10 Loại tạm: Ngưng thì biến mất khỏi form tạo, bật lại thì xuất hiện', TAG, async ({ as }) => {
+test('ANN-A10 Loại tạm: Ngưng thì biến mất khỏi form tạo, bật lại thì xuất hiện', F.caseDetails(TAG, { persistent: true }), async ({ as }) => {
   const { page } = await as('admin');
-  tempTypeId = tempTypeId || await findTypeId(page, TEMP_TYPE) || await findTypeId(page, 'AITEST Loại tạm');
+  tempTypeId = tempTypeId || await findTypeId(page, TEMP_TYPE);
   test.skip(!tempTypeId, 'Không có loại tạm AITEST (A05 lỗi)');
-  const tempName = (await typeDetail(page, tempTypeId))?.name || TEMP_TYPE;
+  const tempName = (await typeDetail(page, tempTypeId))?.name;
+  expect(tempName, 'Chỉ cập nhật loại tạm AITEST đúng RUN').toBe(TEMP_TYPE);
   const setStatus = async active => {
     const form = await A.openTypeEdit(page, tempTypeId);
     await (active ? form.status.active : form.status.inactive).check({ force: true });
@@ -269,7 +282,7 @@ test('ANN-A10 Loại tạm: Ngưng thì biến mất khỏi form tạo, bật l�
   F.track({ kind: 'type', caseId: 'A10', id: tempTypeId, name: tempName, status: 'Ngưng hoạt động' });
 });
 
-test('ANN-A11 Loại không cho thêm người nhận/CC (T2)', TAG, async ({ as }) => {
+test('ANN-A11 Loại không cho thêm người nhận/CC (T2)', F.caseDetails(TAG, { issue: 'ANN-A11 — T2 cho thêm người nhận dù đã tắt quyền thêm' }), async ({ as }) => {
   const { page } = await as('admin');
   await A.openCreateForm(page);
   const form = await A.chooseIssuerAndType(page, { issuer: ISSUER.name, type: TYPES.T2.name });
@@ -281,10 +294,15 @@ test('ANN-A11 Loại không cho thêm người nhận/CC (T2)', TAG, async ({ as
   const added = await A.pickTarget(form.to, PEOPLE.ngoai.code, PEOPLE.ngoai.code)
     .then(async () => form.to.badge(PEOPLE.ngoai.name).isVisible())
     .catch(() => false);
+  // Tài liệu cho phép "khóa hoặc ẩn": CC ẩn thì coi như không thêm được; hiện thì thử thêm NGOAI.
+  const addedCc = ccVisible
+    ? await A.pickTarget(form.cc, PEOPLE.ngoai.code, PEOPLE.ngoai.code).then(async () => form.cc.badge(PEOPLE.ngoai.name).isVisible()).catch(() => false)
+    : false;
   F.cxn(star === 1 && !removable, `Badge DP-AITEST-1: ★=${star}, có nút ×=${removable}; CC hiển thị=${ccVisible}`);
   if (added) F.note('Bug', 'Loại T2 tắt "Cho phép người viết thêm" nhưng form tạo vẫn thêm được NGOAI vào Gửi đến');
-  expect(added, 'Không thêm được đối tượng mới vào Gửi đến của T2').toBe(false);
-  expect(ccVisible, 'CC của T2 không cho thêm (ẩn)').toBe(false);
+  if (addedCc) F.note('Bug', 'Loại T2 tắt "Cho phép người viết thêm CC" nhưng form tạo vẫn thêm được NGOAI vào CC');
+  expect.soft(added, 'Không thêm được đối tượng mới vào Gửi đến của T2').toBe(false);
+  expect(addedCc, 'Không thêm được NGOAI vào CC của T2 (khóa hoặc ẩn)').toBe(false);
 });
 
 test('ANN-A12 Loại cho thêm người nhận/CC (T1): thêm NGOAI và D2B, lưu nháp', TAG, async ({ as }) => {
@@ -298,19 +316,22 @@ test('ANN-A12 Loại cho thêm người nhận/CC (T1): thêm NGOAI và D2B, lư
       await A.pickTarget(form.cc, PEOPLE.d2b.code, PEOPLE.d2b.code);
     },
   });
-  const { data } = await F.readDetail(page, id);
-  const tos = JSON.stringify(data.tos);
-  const ccs = JSON.stringify(data.cCs);
-  expect(tos).toContain(String(PEOPLE.nhan.haraId));
-  expect(tos).toContain(String(PEOPLE.ngoai.haraId));
-  expect(ccs).toContain(String(PEOPLE.cc.haraId));
-  expect(ccs).toContain(String(PEOPLE.d2b.haraId));
-  expect(data.isCanAddTo).toBe(true);
-  expect(data.isCanAddCC).toBe(true);
-  F.note('Quan sát', `Dọn: xóa nháp bằng nút Xóa trong form sửa nháp: ${await F.cleanup(page, id, { draft: true }) ? 'thành công' : 'không xóa được'}`);
+  try {
+    const { data } = await F.readDetail(page, id);
+    const tos = JSON.stringify(data.tos);
+    const ccs = JSON.stringify(data.cCs);
+    expect(tos).toContain(String(PEOPLE.nhan.haraId));
+    expect(tos).toContain(String(PEOPLE.ngoai.haraId));
+    expect(ccs).toContain(String(PEOPLE.cc.haraId));
+    expect(ccs).toContain(String(PEOPLE.d2b.haraId));
+    expect(data.isCanAddTo).toBe(true);
+    expect(data.isCanAddCC).toBe(true);
+  } finally {
+    F.note('Quan sát', `Dọn: xóa nháp bằng nút Xóa trong form sửa nháp: ${await F.cleanup(page, id, { draft: true }) ? 'thành công' : 'không xóa được'}`);
+  }
 });
 
-test('ANN-A13 Sửa loại đã được dùng (isTypeUsed) [CXN]', TAG, async ({ as }) => {
+test('ANN-A13 Sửa loại đã được dùng (isTypeUsed)', F.caseDetails(TAG, { cxn: 'Q15 — Các trường được sửa trên loại đã dùng' }), async ({ as }) => {
   const { page } = await as('admin');
   const form = await A.openTypeEdit(page, TYPES.T1.id);
   const detail = await typeDetail(page, TYPES.T1.id);
@@ -320,11 +341,13 @@ test('ANN-A13 Sửa loại đã được dùng (isTypeUsed) [CXN]', TAG, async (
     addRound: await form.rounds.add.evaluate(e => e.classList.contains('isDisabled')),
     status: await form.status.inactive.isDisabled(),
   };
-  F.cxn(detail?.isTypeUsed === true, `API isTypeUsed=${detail?.isTypeUsed}, isNameChange=${detail?.isNameChange}; khóa: ${JSON.stringify(locked)}`);
+  F.note('Quan sát', `API isTypeUsed=${detail?.isTypeUsed}, isNameChange=${detail?.isNameChange}; khóa: ${JSON.stringify(locked)} (Q15: trường nào được sửa)`);
   expect(detail, 'API chi tiết loại trả dữ liệu').toBeTruthy();
+  // T1 đã có thông báo dùng nó (mọi lượt chạy ANN đều tạo TB loại T1).
+  expect(detail.isTypeUsed, 'T1 đã được dùng → isTypeUsed=true').toBe(true);
 });
 
-test('ANN-A14 Chính tả ghi chú "Vị trí công việc duyệt" ở trang sửa', TAG, async ({ as }) => {
+test('ANN-A14 Chính tả ghi chú "Vị trí công việc duyệt" ở trang sửa', F.caseDetails(TAG, { issue: 'ANN-A14 — Ghi chú vị trí công việc duyệt viết sai chính tả' }), async ({ as }) => {
   const { page } = await as('admin');
   const form = await A.openTypeEdit(page, TYPES.T1.id);
   const text = await form.approvalNote.innerText();

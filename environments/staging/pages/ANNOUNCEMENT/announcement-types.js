@@ -15,9 +15,9 @@ function typeList(page) {
   const pagination = root.locator('.hrv-pagination');
   return {
     root,
-    // Hai dropdown lọc: [0] Chọn trạng thái (Đang hoạt động / Ngưng hoạt động), [1] Chọn đơn vị ban hành (có ô tìm).
-    status: uiSelectFrom(selects.nth(0)),
-    issuer: uiSelectFrom(selects.nth(1)),
+    // Hai dropdown lọc (lựa chọn có sẵn trong DOM khi đóng): Trạng thái có "Ngưng hoạt động"; Đơn vị ban hành có ô tìm.
+    status: uiSelectFrom(selects.filter({ has: page.locator('li.list-item').filter({ hasText: exactText('Ngưng hoạt động') }) }).first()),
+    issuer: uiSelectFrom(selects.filter({ has: page.locator('.box-searchControl') }).first()),
     search: root.getByRole('textbox', { name: 'Tìm kiếm', exact: true }),
     create: root.getByRole('button', { name: 'Tạo loại thông báo', exact: true }),
     columns: Object.fromEntries(typeColumns.map(name => [name, root.locator('.div-table-head .div-cell').filter({ hasText: exactText(name) })])),
@@ -33,17 +33,23 @@ function typeList(page) {
   };
 }
 
-// Các ô của một dòng loại. Cột Thao tác có 2 icon không nhãn, tooltip "Chỉnh sửa" và "Xóa".
+// Ô theo cột: vị trí lấy từ hàng tiêu đề .div-table-head của cùng bảng (XPath), không cố định nth().
+function typeCell(row, label) {
+  const head = 'ancestor::*[.//div[contains(@class,"div-table-head")]][1]//div[contains(@class,"div-table-head")]//div[contains(@class,"div-cell")]';
+  return row.locator(`xpath=./div[contains(@class,"div-cell")][count(${head}[normalize-space(.)="${label}"]/preceding-sibling::div) + 1]`);
+}
+
+// Các ô của một dòng loại. Cột Thao tác có 2 icon không nhãn, tooltip "Chỉnh sửa" và "Xóa" (theo thứ tự).
 function typeRow(row) {
-  const cells = row.locator(':scope > .div-cell');
+  const actions = typeCell(row, 'Thao tác').locator('.ui-table-action-item');
   return {
     root: row,
-    name: cells.nth(0),
-    issuer: cells.nth(1),
-    status: cells.nth(2).locator('.hrv-badges-body'),
-    time: cells.nth(3),
-    editIcon: cells.nth(4).locator('.ui-table-action-item').nth(0),
-    deleteIcon: cells.nth(4).locator('.ui-table-action-item').nth(1),
+    name: typeCell(row, 'Tên'),
+    issuer: typeCell(row, 'Nơi ban hành'),
+    status: typeCell(row, 'Trạng thái').locator('.hrv-badges-body'),
+    time: typeCell(row, 'Thời gian'),
+    editIcon: actions.first(),
+    deleteIcon: actions.last(),
   };
 }
 

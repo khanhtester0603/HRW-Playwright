@@ -4,6 +4,8 @@ const platformRun = process.env.HRW_PLATFORM_RUN;
 
 module.exports = defineConfig({
   testDir: './tests',
+  // Chỉ hoạt động khi lượt có chạy spec Thông báo (ANN_RUN + nhật ký .aitest-logs): in kế hoạch dọn AITEST.
+  globalTeardown: './fixtures/announcement-teardown.js',
   ...(platformRun && { outputDir: process.env.HRW_TEST_OUTPUT }),
   reporter: platformRun
     ? [
