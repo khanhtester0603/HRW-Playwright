@@ -134,6 +134,9 @@ không nhận biến môi trường tự do. Khi tắt ô ghi dữ liệu, Platf
 được khởi động với biến này. Bộ test bật ô ghi dữ liệu hiển thị nhãn cảnh báo
 **Ghi dữ liệu AITEST lên staging**, và Platform hỏi xác nhận trước mỗi lần chạy
 bộ đó, gồm chạy toàn bộ, chạy một case và **Chạy lại có trình duyệt**.
+Server cũng từ chối (HTTP 400) mọi `POST /api/runs` cho bộ này nếu JSON không
+có `"confirmWrite": true`. Vì vậy mỗi lượt ghi staging phải được xác nhận riêng,
+kể cả khi gọi API trực tiếp.
 
 Ví dụ, bộ Thông báo đầy đủ tương đương `npm run test:announcement`: tag
 `@announcement`, tag loại trừ `@persistent`, 1 worker, 0 lần chạy lại, bật ghi
@@ -156,6 +159,11 @@ API trả HTTP 202 cùng ID lần chạy. Dùng `GET /api/runs/<id>` để theo 
 JSON của `POST /api/runs` khi muốn chạy riêng. Truyền thêm `"headed": true` để mở cửa sổ trình duyệt. Dùng `POST /api/runs/<id>/stop`
 để dừng lần đang chạy. API trả HTTP 202 và chuyển trạng thái qua `stopping`
 đến `stopped`. Runner lắng nghe trên loopback.
+
+Bộ test bật **Ghi dữ liệu AITEST lên staging** bắt buộc có `"confirmWrite": true`
+trong JSON của `POST /api/runs`. Thiếu trường này, API trả HTTP 400 và không tạo
+lần chạy. Chỉ gửi `confirmWrite` khi người phụ trách đã duyệt lượt ghi đó; không
+gắn sẵn vào lệnh CI chạy tự động.
 
 ### Bộ test đăng nhập Zuizui
 

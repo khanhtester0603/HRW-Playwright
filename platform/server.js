@@ -424,6 +424,11 @@ async function route(req, res) {
       const input = await body(req);
       const suite = state.suites.find(suite => suite.id === input.suiteId);
       if (!suite) throw bad('Hãy chọn bộ test.');
+      // Bộ ghi dữ liệu AITEST: mỗi lượt chạy phải được xác nhận riêng, kể cả khi gọi API trực tiếp.
+      if (suite.allowWrite === true && input.confirmWrite !== true) {
+        throw bad('Test Script “' + suite.name + '” ghi dữ liệu AITEST lên staging. ' +
+          'Cần xác nhận cho lần chạy này: gửi kèm "confirmWrite": true.');
+      }
       const build = field(input, 'build', 96, true);
       const snapshot = { ...suite };
       const selectedCase = input.caseId === undefined ? undefined :

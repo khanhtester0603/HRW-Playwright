@@ -500,6 +500,7 @@ app.addEventListener('submit', async event => {
         build: values.get('build'), suiteId: values.get('suiteId'),
         ...(values.has('caseId') && { caseId: values.get('caseId') }),
         headed: values.has('headed'), regression: values.has('regression'),
+        ...(suite?.allowWrite && { confirmWrite: true }),
       });
       location.hash = runUrl(run);
     } else {
