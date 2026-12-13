@@ -1,4 +1,4 @@
-const { mkdirSync, rmSync, existsSync, writeFileSync } = require('node:fs');
+const { mkdirSync, rmSync, existsSync, writeFileSync, utimesSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { dirname, join } = require('node:path');
 const { test: base, expect } = require('./platform-test');
@@ -13,11 +13,18 @@ const ALLOW_WRITE = process.env.ANN_ALLOW_WRITE === '1';
 const READONLY_TAG = '@ann-readonly';
 
 // Ghi marker "runner này có chạy ca Thông báo" (một lần mỗi worker) để globalTeardown biết lượt nào cần dọn.
+// Các ca sau chỉ cập nhật mtime: marker của runner đang chạy luôn mới, nên bước dọn marker mồ côi trong
+// globalTeardown (PID chết hoặc cũ hơn 24 giờ, xem announcement-teardown.js) không xoá nhầm nó.
 let markerWritten = false;
 function markRunner() {
-  if (markerWritten) return;
+  const marker = runnerMarker(process.ppid);
+  if (markerWritten && existsSync(marker)) {
+    const now = new Date();
+    try { utimesSync(marker, now, now); } catch { /* marker vừa bị xoá: bỏ qua */ }
+    return;
+  }
   mkdirSync(LOG_DIR, { recursive: true, mode: 0o700 });
-  writeFileSync(runnerMarker(process.ppid), JSON.stringify({ run: RUN, runnerPid: process.ppid, at: new Date().toISOString() }), { mode: 0o600 });
+  writeFileSync(marker, JSON.stringify({ run: RUN, runnerPid: process.ppid, at: new Date().toISOString() }), { mode: 0o600 });
   markerWritten = true;
 }
 
