@@ -15,6 +15,31 @@ const SHORT_CODE = /^AITEST-([TUVC])(\d{12})$/;
 const LEGACY_CODE = /^AITEST-MH-TMP-[A-Za-z0-9_-]+$/;
 const SUBJECT_PATH = /^\/lnd\/(edit|manager\/detail)\/([a-f0-9]{24})$/;
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const DIAGNOSTIC_METHODS = new Set([...READ_METHODS, 'POST', 'PUT', 'PATCH', 'DELETE', 'CONNECT', 'TRACE']);
+const ERROR_NAMES = new Set(['Error', 'TimeoutError', 'TypeError', 'SyntaxError', 'RangeError', 'TargetClosedError']);
+const NETWORK_ERROR = /net::(ERR_ABORTED|ERR_FAILED|ERR_CONNECTION_REFUSED|ERR_NAME_NOT_RESOLVED|ERR_BLOCKED_BY_CLIENT)\b/;
+
+function diagnosticPath(url, credentials) {
+  const challenge = /^(\/cdn-cgi\/challenge-platform\/[a-z/]+\/oneshot)\//.exec(url.pathname);
+  if (challenge) return `${challenge[1]}/[redacted]`;
+  let sensitive = false;
+  return url.pathname.split('/').map((segment, index, segments) => {
+    let decoded;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return '[redacted]';
+    }
+    const redact = sensitive || /^_hid$/i.test(decoded);
+    sensitive ||= index < segments.length - 1
+      && /^(?:_hid|token|access[_-]?token|refresh[_-]?token|id[_-]?token|username|password|session)$/i.test(decoded);
+    if (redact || !/^[a-z0-9_.-]{0,23}$/i.test(decoded)
+      || credentials.some(value => value && decoded.toLowerCase().includes(value.toLowerCase()))) {
+      return '[redacted]';
+    }
+    return segment;
+  }).join('/');
+}
 
 function hasExactId(url, id) {
   const ids = url.searchParams.getAll('id');
@@ -35,7 +60,7 @@ function isLoginRequest(url) {
 
 // Both modes block writes during login, discovery and verification. Only the UI
 // confirmation for a freshly verified ID can authorize one staging DELETE.
-async function guardRequests(context, apply) {
+async function guardRequests(context, apply, recordBlocked) {
   let signingIn = true;
   let target;
   await context.route('**/*', async route => {
@@ -47,11 +72,15 @@ async function guardRequests(context, apply) {
       target = undefined;
       // Do not follow redirects with the authorized DELETE.
       const response = await route.fetch({ maxRedirects: 0 });
-      if (response.status() >= 300 && response.status() < 400) return route.abort();
+      if (response.status() >= 300 && response.status() < 400) {
+        recordBlocked(request.method(), url);
+        return route.abort();
+      }
       return route.fulfill({ response });
     }
     if (signingIn && request.method() === 'POST' && isLoginRequest(url)) return route.continue();
     if (READ_METHODS.has(request.method()) && url.pathname !== DELETE_PATH) return route.continue();
+    recordBlocked(request.method(), url);
     return route.abort();
   });
   return {
@@ -79,7 +108,8 @@ async function guardRequests(context, apply) {
   };
 }
 
-async function readList(page) {
+async function readList(page, setPageNumber) {
+  setPageNumber(1);
   await searchSubjects(page, 'AITEST Môn tạm');
   const root = main(page);
   const rows = root.getByRole('row').filter({ has: page.getByRole('cell') });
@@ -122,6 +152,7 @@ async function readList(page) {
     if (end === count) return results;
     total = count;
     start = end + 1;
+    setPageNumber(pageNumber + 1);
     await root.locator('li.hrv-pagination--item').filter({ hasText: new RegExp(`^\\s*${pageNumber + 1}\\s*$`) })
       .click({ timeout: 5_000 });
   }
@@ -147,7 +178,7 @@ function verifyListRow(row, currentRun) {
   return { id, path: link.pathname, draft, code: row.code, name: row.name };
 }
 
-async function readDetail(page, candidate) {
+async function readDetail(page, candidate, learnerCountFields) {
   const responsePromise = page.waitForResponse(response => {
     const url = new URL(response.url());
     return url.origin === STAGING_ORIGIN && url.pathname.startsWith('/call/lnd/subject/')
@@ -162,6 +193,13 @@ async function readDetail(page, candidate) {
   if (!response.ok() || !document?.ok() || !atStagingPath(page, candidate.path)) return 'detail-unavailable';
   const payload = await response.json();
   const detail = payload?.data?.lndSubject ?? payload?.data;
+  for (const field of Object.keys(detail ?? {})) {
+    if (/^[a-z][a-z0-9_]{0,63}$/i.test(field)
+      && /learner|enroll?ment|student|participant|registration/i.test(field)
+      && (/count|total|number|^num/i.test(field) || typeof detail[field] === 'number')) {
+      learnerCountFields.add(field);
+    }
+  }
   if (payload?.error || detail?.id !== candidate.id || detail.code !== candidate.code || detail.name !== candidate.name) {
     return 'detail-identity';
   }
@@ -205,52 +243,99 @@ function report(row, status, reason) {
 async function run() {
   const args = process.argv.slice(2);
   const apply = args.length === 1 && args[0] === '--apply';
-  if (args.length && !apply) return fail('Cách dùng: node fixtures/lnd-cleanup.js [--apply]');
-  if (LND_BASE_URL !== STAGING_ORIGIN) return fail('Lệnh dọn chỉ hỗ trợ staging ic.zuizui.io.');
-  const account = accountForRole('default');
-  if (!account.username || !account.password) return fail('Thiếu cấu hình tài khoản Zuizui default. Xem README.');
-
-  const browser = await chromium.launch();
+  const blocked = new Map();
+  const learnerCountFields = new Set();
+  let credentials = [];
+  let step = 'login';
+  let pageNumber;
+  let browser;
+  let page;
+  const reportFailure = (error, code) => {
+    const name = ERROR_NAMES.has(error?.name) ? error.name : 'Error';
+    const assertion = error?.matcherResult || /^.*expect\([^\n]*\)\./m.test(error?.message ?? '');
+    console.error(JSON.stringify({
+      step,
+      pageNumber: step === 'read-list' ? pageNumber : undefined,
+      error: { name, code: code ?? (assertion ? 'expect' : NETWORK_ERROR.exec(error?.message)?.[1] ?? name) },
+      pathname: page ? diagnosticPath(new URL(page.url()), credentials) : null,
+    }));
+    process.exitCode = 1;
+  };
   try {
+    if (args.length && !apply) return reportFailure(undefined, 'invalid-arguments');
+    if (LND_BASE_URL !== STAGING_ORIGIN) return reportFailure(undefined, 'invalid-staging-origin');
+    const account = accountForRole('default');
+    if (!account.username || !account.password) return reportFailure(undefined, 'missing-account');
+    credentials = [account.username, account.password];
+    browser = await chromium.launch();
     const context = await browser.newContext({ serviceWorkers: 'block' });
-    const guard = await guardRequests(context, apply);
-    const page = await context.newPage();
+    const guard = await guardRequests(context, apply, (method, url) => {
+      const request = JSON.stringify({
+        method: DIAGNOSTIC_METHODS.has(method) ? method : 'OTHER',
+        origin: url.origin,
+        pathname: diagnosticPath(url, credentials),
+      });
+      blocked.set(request, (blocked.get(request) ?? 0) + 1);
+    });
+    page = await context.newPage();
     await login(page, account);
+    step = 'after-login';
     guard.endLogin();
-    const list = await readList(page);
+    step = 'read-list';
+    const list = await readList(page, number => { pageNumber = number; });
+    step = 'verify-row';
     const rows = list.filter(row => TEMP_NAME.test(row.name) || SHORT_CODE.test(row.code) || LEGACY_CODE.test(row.code));
     const currentRun = runStamp();
     const candidates = rows.map(row => verifyListRow(row, currentRun));
     for (const [index, candidate] of candidates.entries()) {
+      step = 'verify-row';
       const row = rows[index];
       if (candidate.reason) {
         report(row, 'unresolved', candidate.reason);
         continue;
       }
       const duplicate = list.filter(row => row.links.some(href => new URL(href).pathname.endsWith(`/${candidate.id}`))).length !== 1;
-      const reason = duplicate ? 'duplicate-id' : await readDetail(page, candidate).catch(() => 'detail-unavailable');
+      let reason = 'duplicate-id';
+      if (!duplicate) {
+        step = 'read-detail';
+        reason = await readDetail(page, candidate, learnerCountFields).catch(error => {
+          reportFailure(error);
+          return 'detail-unavailable';
+        });
+      }
       if (reason) {
         report(candidate, 'unresolved', reason);
       } else if (!apply) {
         report(candidate, 'candidate');
-      } else if (await deleteFromDetail(page, candidate, guard).catch(() => false)) {
-        report(candidate, 'deleted');
       } else {
-        report(candidate, 'unresolved', 'deletion-unconfirmed');
+        step = 'delete';
+        const deleted = await deleteFromDetail(page, candidate, guard).catch(error => {
+          reportFailure(error);
+          return false;
+        });
+        if (deleted) report(candidate, 'deleted');
+        else report(candidate, 'unresolved', 'deletion-unconfirmed');
       }
     }
     if (!rows.length) console.log('Không tìm thấy môn AITEST tạm.');
+  } catch (error) {
+    reportFailure(error);
   } finally {
-    await browser.close();
+    try {
+      await browser?.close();
+    } catch (error) {
+      reportFailure(error);
+    } finally {
+      for (const [request, count] of blocked) {
+        console.log(JSON.stringify({ ...JSON.parse(request), blocked: count }));
+      }
+      if (learnerCountFields.size) {
+        console.log(JSON.stringify({ learnerCountFields: [...learnerCountFields].sort() }));
+      }
+    }
   }
 }
 
-function fail(message) {
-  console.error(message);
-  process.exitCode = 1;
-}
-
 if (require.main === module) {
-  // Playwright errors can include account fields or URLs containing session data.
-  run().catch(() => fail('Không thể hoàn tất kiểm tra danh sách môn AITEST trên staging.'));
+  run();
 }
