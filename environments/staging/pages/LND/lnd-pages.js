@@ -1,5 +1,5 @@
 const { expect } = require('@playwright/test');
-const { LND_BASE_URL, SUBJECT_COVER_IMAGE, TEMP_SUBJECT } = require('../../../../fixtures/lnd-data');
+const { FIXED, LND_BASE_URL, SUBJECT_CODE_MAX_LENGTH, SUBJECT_COVER_IMAGE, TEMP_SUBJECT } = require('../../../../fixtures/lnd-data');
 
 // Selector của module Học tập (LnD). Giao diện ít nhãn ARIA: tab và nhiều nút chỉ là text/div,
 // nên ưu tiên getByRole/getByText theo nhãn và chỉ dùng class khi không có nhãn (đã ghi chú từng chỗ).
@@ -51,7 +51,6 @@ async function openCreateSubject(page) {
   const textboxes = main(page).getByRole('textbox');
   await expect(page.getByRole('textbox', { name: 'Nhập mã môn học' })).toBeVisible();
   await expect(textboxes.nth(2), 'Ô Người phụ trách đã được điền mặc định').toHaveValue(/\S/, { timeout: 30_000 });
-  await page.waitForTimeout(1_000);
 }
 
 // Nhập Mã + Tên để hệ thống tự lưu nháp. Trả về id môn mới (từ response lnd/subject/post).
@@ -64,7 +63,8 @@ async function createDraftSubject(page, { code, name }) {
   const id = (await response.json())?.data?.lndSubject?.id;
   expect(id, 'API lnd/subject/post trả về id môn học').toBeTruthy();
   await expect(page).toHaveURL(new RegExp(`/lnd/edit/${id}`));
-  await page.waitForTimeout(1_500);
+  // Nút Xóa xuất hiện khi form đã chuyển sang môn nháp vừa lưu.
+  await expect(page.getByRole('button', { name: 'Xóa', exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Nhập mã môn học' }), 'Mã môn học vẫn giữ sau khi tự lưu').toHaveValue(code);
   await expect(page.getByRole('textbox', { name: 'Nhập tên môn học' })).toHaveValue(name);
   return id;
@@ -109,13 +109,26 @@ async function contentItemActionTooltips(page, name) {
   const visibleTooltip = async () => (await page.getByRole('tooltip').allInnerTexts()).map(t => t.trim()).filter(Boolean).pop() || '';
   const tips = [];
   for (let i = 0; i < await buttons.count(); i++) {
-    const previous = tips[tips.length - 1] || '';
+    const previous = tips.at(-1);
+    const button = buttons.nth(i);
+    let tooltip;
     await expect.poll(async () => {
-      await buttons.nth(i).hover();
-      await page.waitForTimeout(500);
-      return visibleTooltip();
-    }, { timeout: 15_000 }).not.toBe(previous); // tooltip mới khác tooltip của nút trước (lần đầu: khác rỗng)
-    tips.push(await visibleTooltip());
+      try {
+        // Read a delayed tooltip before moving the pointer to retrigger hover.
+        if (tooltip !== undefined) {
+          tooltip = await visibleTooltip();
+          if (tooltip && tooltip !== previous) return true;
+          await item.hover({ position: { x: 1, y: 1 }, timeout: 2_000 });
+        }
+        await button.hover({ timeout: 2_000 });
+      } catch (error) {
+        if (error.name === 'TimeoutError') return false;
+        throw error;
+      }
+      tooltip = await visibleTooltip();
+      return Boolean(tooltip) && tooltip !== previous;
+    }, { timeout: 15_000 }).toBe(true);
+    tips.push(tooltip);
   }
   return tips;
 }
@@ -152,7 +165,7 @@ async function addQuestionOfType(page, type) {
   const option = page.getByText(type, { exact: true });
   for (let attempt = 0; attempt < 3 && !await option.isVisible(); attempt++) {
     await page.getByText('Thêm câu hỏi', { exact: true }).click();
-    await page.waitForTimeout(500);
+    if (await option.waitFor({ state: 'visible', timeout: 1_000 }).then(() => true, () => false)) break;
   }
   await option.click();
 }
@@ -213,7 +226,6 @@ async function publishSubject(page) {
       await gotoLnd(page, `/lnd/edit/${id}?tab=2`);
       await expect(page.getByText('Thêm bài học', { exact: true })).toBeVisible({ timeout: 20_000 });
     }
-    await page.waitForTimeout(1_500);
     await expect(publish).toBeEnabled({ timeout: 20_000 });
     await publish.click();
     const confirm = page.getByRole('dialog').filter({ hasText: 'Xác nhận xuất bản môn học' });
@@ -228,58 +240,117 @@ async function publishSubject(page) {
 
 // Xoá môn đã xuất bản từ trang chi tiết: "⋯" → "Xóa môn học" → "Xác nhận xóa" → "Xóa".
 // Chỉ thực hiện được khi môn chưa phát sinh lượt học.
-async function deletePublishedSubject(page, id) {
-  await gotoLnd(page, `/lnd/manager/detail/${id}`);
+async function deletePublishedSubject(page, id, expected) {
+  const path = `/lnd/manager/detail/${id}`;
+  await gotoLnd(page, path);
+  if (expected) {
+    if (!isSubjectPage(page, expected.origin, path)) return false;
+    const name = main(page).getByText(expected.name, { exact: true });
+    const matches = await expect(name).toBeVisible({ timeout: 5_000 }).then(() => true, () => false);
+    if (!matches) return false;
+  }
   await expect(subjectStatusText(page)).toBeVisible({ timeout: 20_000 });
+  if (expected && !isSubjectPage(page, expected.origin, path)) return false;
   await openSubjectMoreMenu(page);
   await page.getByText('Xóa môn học', { exact: true }).filter({ visible: true }).click();
   const confirm = page.getByRole('dialog').filter({ hasText: 'Xác nhận xóa' });
   await expect(confirm).toBeVisible();
+  if (expected && !isSubjectPage(page, expected.origin, path)) return false;
   const deleted = page.waitForResponse(r => r.url().includes(`/lnd/subject/delete?id=${id}`), { timeout: 30_000 });
   await confirm.getByRole('button', { name: /^(Xóa|Xoá)$/ }).click();
   expect((await deleted).ok(), 'API xoá môn học thành công').toBe(true);
   // Sau khi xoá, app tự chuyển trang: chờ xong để lệnh goto kế tiếp không bị chen ngang.
+  await expect(confirm).toBeHidden({ timeout: 15_000 });
   await page.waitForURL(url => !url.pathname.includes(`/lnd/manager/detail/${id}`), { timeout: 15_000 });
-  await page.waitForTimeout(1_500);
+  return true;
 }
 
 // Xoá môn nháp bằng nút "Xóa" ở /lnd/edit/:id (chỉ có khi môn chưa phát sinh lượt học).
-async function deleteDraftSubject(page, id) {
-  await gotoLnd(page, `/lnd/edit/${id}`);
-  await expect(page.getByRole('textbox', { name: 'Nhập mã môn học' })).toBeVisible();
+async function deleteDraftSubject(page, id, expected) {
+  const path = `/lnd/edit/${id}`;
+  await gotoLnd(page, path);
+  if (expected && !isSubjectPage(page, expected.origin, path)) return false;
+  const code = page.getByRole('textbox', { name: 'Nhập mã môn học' });
+  if (expected) {
+    const name = page.getByRole('textbox', { name: 'Nhập tên môn học' });
+    const matches = await Promise.all([
+      expect(code).toHaveValue(expected.code, { timeout: 5_000 }),
+      expect(name).toHaveValue(expected.name, { timeout: 5_000 }),
+    ]).then(() => true, () => false);
+    if (!matches || !isSubjectPage(page, expected.origin, path)) return false;
+  } else {
+    await expect(code).toBeVisible();
+  }
   await page.getByRole('button', { name: 'Xóa', exact: true }).click();
   const confirm = page.getByRole('dialog').filter({ hasText: 'Xác nhận xoá môn học' });
   await expect(confirm).toBeVisible();
+  if (expected && !isSubjectPage(page, expected.origin, path)) return false;
   const deleted = page.waitForResponse(r => r.url().includes(`/lnd/subject/delete?id=${id}`), { timeout: 30_000 });
   await confirm.getByRole('button', { name: 'Đồng ý' }).click();
   expect((await deleted).ok(), 'API xoá môn học thành công').toBe(true);
+  return true;
 }
 
-// Dọn các môn nháp tạm AITEST còn sót từ lượt chạy trước. Chỉ xoá môn có mã/tên khớp mẫu tạm và còn là bản nháp
-// (link dẫn tới /lnd/edit/). Trả về danh sách mã đã xoá.
+function isSubjectPage(page, origin, path) {
+  const url = new URL(page.url());
+  return url.origin === origin && url.pathname === path;
+}
+
+// Chỉ dọn các ID đã xác minh thuộc môi trường và RUN được chỉ định.
 async function cleanupLeftoverTempSubjects(page) {
+  const run = process.env.LND_RUN;
+  const origin = process.env.LND_TEMP_SUBJECT_CLEANUP_ORIGIN;
+  const ids = (process.env.LND_TEMP_SUBJECT_CLEANUP_IDS || '').split(',').map(id => id.trim());
+  if (!/^\d{12}$/.test(run || '') || origin !== LND_BASE_URL || new URL(origin).origin !== origin ||
+      ids.some(id => !/^[a-f0-9]{24}$/.test(id))) return [];
+  const allowedIds = new Set(ids);
+  allowedIds.delete(FIXED.subject.id);
+  if (!allowedIds.size) return [];
+
+  const path = '/lnd/manager/list';
+  const name = TEMP_SUBJECT.name;
+  await gotoLnd(page, path);
+  if (!isSubjectPage(page, origin, path)) return [];
+  await searchList(page, SUBJECT_SEARCH, name);
+
+  const paths = [...allowedIds].flatMap(id => [`/lnd/edit/${id}`, `/lnd/manager/detail/${id}`]);
+  const links = paths.flatMap(path => [`a[href="${path}"]`, `a[href="${origin}${path}"]`]).join(', ');
+  const candidates = main(page).getByRole('row')
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .filter({ has: page.locator(links) });
+  const empty = main(page).getByText('Không tìm thấy môn học nào', { exact: true });
+  try {
+    await candidates.or(empty).first().waitFor({ state: 'visible', timeout: 10_000 });
+  } catch (error) {
+    if (error.name === 'TimeoutError') return [];
+    throw error;
+  }
+  if (!isSubjectPage(page, origin, path)) return [];
+
+  const rows = await candidates.evaluateAll(trs => trs.map(tr => {
+    const cells = tr.querySelectorAll('td');
+    const matches = [...tr.querySelectorAll('a[href]')]
+      .filter(link => /^\/lnd\/(?:edit|manager\/detail)\//.test(link.pathname))
+      .map(link => link.href);
+    return { code: cells[0]?.innerText.trim(), name: cells[1]?.innerText.trim().split('\n')[0], matches };
+  }));
+  const draftCodes = new Set(['T', 'U', 'V', 'C'].map(TEMP_SUBJECT.code));
+  draftCodes.add(`AITEST-MH-TMP-${run}`.slice(0, SUBJECT_CODE_MAX_LENGTH));
   const removed = [];
-  for (const query of ['AITEST-', 'AITEST Môn tạm']) {
-    await searchSubjects(page, query);
-    await page.waitForTimeout(2_000);
-    const rows = await page.getByRole('row').evaluateAll(trs => trs.map(tr => {
-      const cells = [...tr.querySelectorAll('td')].map(td => td.innerText.trim());
-      const href = tr.querySelector('a[href]')?.getAttribute('href') || '';
-      return { code: cells[0] || '', name: (cells[1] || '').split('\n')[0], href };
-    }));
-    for (const row of rows) {
-      const match = TEMP_SUBJECT.leftoverCode.test(row.code) || TEMP_SUBJECT.leftoverName.test(row.name);
-      const draftId = row.href.match(/^\/lnd\/edit\/([0-9a-f]{24})/)?.[1];
-      // Môn tạm đã xuất bản (AITEST-C<RUN> cho chứng nhận) không có lượt học nên vẫn xoá được.
-      const publishedId = /^AITEST-C\d{12}$/.test(row.code) && row.href.match(/^\/lnd\/manager\/detail\/([0-9a-f]{24})/)?.[1];
-      if (match && draftId) {
-        await deleteDraftSubject(page, draftId);
-        removed.push(row.code);
-      } else if (publishedId) {
-        await deletePublishedSubject(page, publishedId);
-        removed.push(row.code);
-      }
-    }
+  for (const row of rows) {
+    const [href] = row.matches;
+    if (row.name !== name || row.matches.length !== 1) continue;
+    if (rows.some(other => other !== row && other.matches.includes(href))) continue;
+    const url = new URL(href);
+    const match = /^\/lnd\/(edit|manager\/detail)\/([a-f0-9]{24})$/.exec(url.pathname);
+    if (url.origin !== origin || url.search || url.hash || !match || !allowedIds.has(match[2])) continue;
+    const [, view, id] = match;
+    const expected = { origin, name, code: row.code };
+    const draft = view === 'edit';
+    if (draft ? !draftCodes.has(row.code) : row.code !== TEMP_SUBJECT.code('C')) continue;
+    allowedIds.delete(id);
+    const deleted = draft ? await deleteDraftSubject(page, id, expected) : await deletePublishedSubject(page, id, expected);
+    if (deleted) removed.push(row.code);
   }
   return removed;
 }
@@ -326,9 +397,8 @@ async function pickEmployee(page, opener, employeeCode) {
   await searched;
   const item = page.locator('.hrv-popover:visible').getByText(employeeCode);
   // Popover đôi khi đóng trong lúc tìm: bấm lại ô để mở danh sách kết quả.
-  if (!await item.isVisible().catch(() => false)) {
-    await page.waitForTimeout(1_000);
-    if (!await item.isVisible().catch(() => false)) await opener.click();
+  if (!await item.waitFor({ state: 'visible', timeout: 1_000 }).then(() => true, () => false)) {
+    await opener.click();
   }
   await expect(item).toHaveCount(1, { timeout: 15_000 });
   await item.click();

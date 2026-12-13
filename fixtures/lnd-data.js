@@ -56,9 +56,6 @@ const subjectCode = (letter, run = RUN) => `AITEST-${letter}${run}`;
 const TEMP_SUBJECT = Object.freeze({
   code: letter => subjectCode(letter),
   name: `AITEST Môn tạm ${RUN}`,
-  // Nhận diện môn nháp tạm còn sót để dọn: mã rút gọn hoặc mã cũ AITEST-MH-TMP-* (đã bị cắt còn 20 ký tự).
-  leftoverCode: /^(AITEST-[TUVC]\d{12}|AITEST-MH-TMP-\d*)$/,
-  leftoverName: /^AITEST Môn tạm \d{12}$/,
 });
 
 const E2E = Object.freeze({

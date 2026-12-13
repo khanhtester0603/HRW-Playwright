@@ -224,6 +224,35 @@ Test nằm trong `tests/staging/lnd/`, đăng nhập bằng role `default` của
 `fixtures/lnd-data.js`. Mọi dữ liệu tạo mới có tiền tố `AITEST` và hậu tố
 `RUN=yyyyMMddHHmm` (đặt cố định bằng biến `LND_RUN`).
 
+Để dọn môn tạm còn sót trước nhóm D1 hoặc D3, đặt `LND_RUN` của lượt tạo môn,
+`LND_TEMP_SUBJECT_CLEANUP_ORIGIN` trùng `LND_BASE_URL`, và
+`LND_TEMP_SUBJECT_CLEANUP_IDS` là danh sách ID môn đã xác minh, phân cách bằng dấu phẩy.
+Thiếu phạm vi này thì bước dọn môn còn sót tự bỏ qua.
+
+#### Dọn môn tạm từ các RUN cũ
+
+```bash
+node fixtures/lnd-cleanup.js          # Mặc định chỉ kiểm tra và in báo cáo
+node fixtures/lnd-cleanup.js --apply  # Xóa các môn đủ điều kiện đã xác minh
+```
+
+Công cụ chạy riêng trên staging `https://ic.zuizui.io`, dùng tài khoản Zuizui
+role `default` từ `.env.zuizui.local`. Chế độ báo cáo chỉ cho phép đăng nhập
+và đọc dữ liệu. Báo cáo chỉ in thông tin nhận diện môn AITEST và kết quả kiểm
+tra. Hãy chạy khi các lượt test LnD đã kết thúc.
+
+- Chỉ xét môn có tên đúng mẫu `AITEST Môn tạm <12 chữ số>` và mã
+  `AITEST-[TUVC]<12 chữ số>` hoặc `AITEST-MH-TMP-*`. RUN của mã rút gọn
+  phải khớp với RUN trong tên. Công cụ bỏ qua RUN hiện tại, RUN tương lai
+  và RUN được đặt qua `LND_RUN`.
+- Công cụ đối chiếu mã, tên và ID với dữ liệu chi tiết lấy theo ID trên
+  staging. ID môn AITEST cố định trong fixture luôn được loại trừ.
+- Môn nháp chỉ được xóa qua trang `/lnd/edit/:id`. Môn đã xuất bản chỉ đủ
+  điều kiện nếu mã thuộc loại `C`, lịch sử có lần xuất bản và dữ liệu chi
+  tiết xác nhận cả `totalLearners` và `totalEnrollments` bằng số 0.
+  Trường bị thiếu, dữ liệu mâu thuẫn hoặc thông tin chưa xác minh được sẽ
+  được báo là `unresolved` và lệnh trả mã thoát 1.
+
 | Nhóm | File | Tag | Ghi chú |
 | --- | --- | --- | --- |
 | Smoke | `smoke.spec.js` | `@lnd-smoke` | Chỉ đọc |
