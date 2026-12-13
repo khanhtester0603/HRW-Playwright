@@ -8,10 +8,10 @@
   - NV: `ZUIZUI_SHIFT_EMPLOYEE_*`, hiện là **HRW00946** (Hà, DP-AITEST-1 / JOB-AITEST-1; owner chọn thay cho HRW00959 trong kế hoạch).
   - Mã NV dùng trong assert lấy từ env (`fixtures/shift-data.js` → `PEOPLE`), không hard-code.
 - Lệnh chạy: `npm run test:shift` (tương đương `playwright test --project=staging tests/staging/shift --grep @shift --workers=1`).
-- `node --check` sạch cho mọi file SHIFT. `npx playwright test --list` sạch: **258 tests / 25 files** (thêm R02b ngày 12/12, R09 ngày 13/12).
+- `node --check` sạch cho mọi file SHIFT. `npx playwright test --project=staging tests/staging/shift --grep @shift --list` sạch: **58 tests / 6 files** (bộ SHIFT; đã gồm R02b thêm ngày 12/12, R09 thêm ngày 13/12).
 - Đợt sửa review 13/12 (S1–S7): xem mục 2b. Kết quả chạy lại: xem mục 2b.2.
-- Tài liệu khảo sát: `docs/SHIFT/xep-ca.md` (bản 551 dòng, chép nguyên từ repo gốc; bản cũ `docs/xep-ca.md` đã `git rm`, chưa commit).
-- Không commit, không push. Không in mật khẩu hay token.
+- Tài liệu khảo sát: `docs/SHIFT/xep-ca.md` (bản 551 dòng, chép nguyên từ repo gốc; bản cũ `docs/xep-ca.md` đã xoá).
+- Đã merge vào `main` qua PR #5 (head `d5ba83b`, merge `4f75389`). Không in mật khẩu hay token.
 
 ## 1. Kết quả theo case (run7, 12/12 23:37, 1 worker, 8.7 phút)
 
@@ -101,7 +101,7 @@
 
 ## 2b. Sửa theo review Emnis-Review ngày 13/12 (S1–S7)
 
-Sửa trên working tree, **chưa commit/push** (HEAD vẫn là `c484980`, PR #5). Chỉ đọc trên staging, không chạy P2, không bấm nút ghi.
+Đã đưa vào PR #5 và merge vào `main` (head `d5ba83b`, merge `4f75389`). Chỉ đọc trên staging, không chạy P2, không bấm nút ghi.
 
 | Mã | Mức | Góp ý | Trạng thái | Cách sửa / lý do | File:dòng |
 |---|---|---|---|---|---|
@@ -117,14 +117,18 @@ Sửa trên working tree, **chưa commit/push** (HEAD vẫn là `c484980`, PR #5
 - R11 fail 1 lần ở run10: đọc bảng Thu nhập lúc còn rỗng ("Tổng cộng 0 kết quả"), trước khi chọn xong Kỳ lương. Đã thêm bước chờ URL có `salaryPeriodId` (giống P09) và tăng timeout. Chạy lại R11 + P09 ×3: 6/6 Pass (`b-personal.spec.js:218-222`).
 - `captureWrites` (dùng cho assert "Huỷ không gửi request") cũng bỏ qua `BACKGROUND_WRITES`, giống trước khi bỏ allowlist.
 
+**Sửa sau merge (góp ý mức Thấp còn lại của PR #5, nhánh `shift-low-notes`):**
+- R05 (`a-navigation.spec.js`): chờ "tiêu đề trang quản lý HOẶC URL `/permission`" bằng `expect(...).toPass`. Chỉ gọi `test.fail` khi trang quản lý thật sự mở. Nếu đã sang `/permission` thì kiểm `expectPermissionDenied`, test pass bình thường và ghi note "SHIFT-BUG-01 có vẻ đã được sửa".
+- `INFRA_ALLOWLIST` (`fixtures/shift-data.js`, `fixtures/announcement-flow.js`): regex host đổi thành `^https:\/\/(?:[^/]+\.)?zuizui\.io\/...`, không còn khớp host như `xzuizui.io`.
+- Số dòng `file:dòng` trong bảng trên là theo PR #5; R05 nay lệch vài dòng.
+
 ### 2b.1. Kiểm chứng tĩnh
 
 | Hạng mục | Kết quả | Nguyên nhân / ghi chú |
 |---|---|---|
 | `node --check` mọi file SHIFT (pages, fixtures, specs) | Pass | |
-| `npx playwright test --list` | Pass | 258 tests / 25 files (257 + R09) |
+| `npx playwright test --list` | Pass | 58 tests / 6 files, bộ SHIFT (57 + R09) |
 | `grep waitForTimeout` trong `tests/staging/shift`, `pages/SHIFT` | Pass | 0 kết quả |
-| `git diff --stat` | | 7 file, +86/−29, chưa commit |
 
 ### 2b.2. Kết quả chạy đọc trên staging (13/12, `npm run test:shift`, 1 worker)
 
@@ -209,7 +213,7 @@ Tôi làm bằng script tạm ngoài repo, không đưa vào spec. Mọi request
 - **P2 (mọi thao tác ghi)**: chưa chạy, theo kế hoạch.
 - Không bấm: gợi ý "Đã chia gần đây", công tắc cấu hình, Sinh kỳ, Xoá kỳ, Đồng bộ, Cấp mật khẩu, Duyệt, Nhập dữ liệu, Chia ca AI/Excel/hàng loạt, Xuất dữ liệu.
 
-## 6. File tạo / sửa (chưa commit)
+## 6. File tạo / sửa (đã merge qua PR #5)
 
 **Tạo mới:**
 - `environments/staging/pages/SHIFT/`: `index.js`, `shift-pages.js`, `shift-common.js`, `shift-calendar.js`, `shift-me.js`, `shift-campaign.js`, `shift-supervisor.js`, `shift-norm.js`, `shift-report.js`, `shift-settings.js`
@@ -221,7 +225,7 @@ Tôi làm bằng script tạm ngoài repo, không đưa vào spec. Mọi request
 - `package.json`: thêm script `test:shift`; `npm test` loại trừ thêm `@shift`.
 - `README.md`: thêm mục "Bộ test Xếp ca (SHIFT) staging".
 
-**Xoá (staged, chưa commit):** `docs/xep-ca.md` (bản cũ, thay bằng `docs/SHIFT/xep-ca.md`).
+**Xoá:** `docs/xep-ca.md` (bản cũ, thay bằng `docs/SHIFT/xep-ca.md`).
 
 **Không đụng:** login helper, ANNOUNCEMENT, DEPL/LnD, file `.env` (owner tự cập nhật).
 

@@ -32,8 +32,8 @@ const WRITE_PATHS = {
 const READ_POSTS = /negotiate|graphql|listemp|announcements\/(list|manager)\/|isManagerView=|announcement_type\/search/;
 const BACKGROUND_WRITES = [/checkseen/];
 const INFRA_ALLOWLIST = [
-  /^https:\/\/[^/]*zuizui\.io\/cdn-cgi\//,
-  /^https:\/\/[^/]*zuizui\.io\/signin-oidc/,
+  /^https:\/\/(?:[^/]+\.)?zuizui\.io\/cdn-cgi\//,
+  /^https:\/\/(?:[^/]+\.)?zuizui\.io\/signin-oidc/,
   /^https:\/\/id\.zuizui\.io\/connect\//,
 ];
 const READ_METHODS = ['GET', 'HEAD', 'OPTIONS'];
