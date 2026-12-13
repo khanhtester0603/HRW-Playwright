@@ -5,6 +5,7 @@ const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
 const { randomUUID } = require('node:crypto');
 const environments = require('../environments');
+const { suiteModules } = require('./public/suite-modules.mjs');
 const tailscaleHost = process.env.HRW_TAILSCALE_HOST;
 
 function isTailnetRequest(req) {
@@ -39,8 +40,22 @@ function inferEnvironment(tag) {
   return /^@(haraworks-home|tnb(?:-.*)?)$/.test(tag) ? 'production' : 'staging';
 }
 
+function inferSuiteModule(tag) {
+  if (/^@lnd(?:-|$)/.test(tag)) return 'lnd';
+  if (/^@(?:announcement(?:-|$)|ann-)/.test(tag)) return 'announcement';
+  if (/^@shift(?:-|$)/.test(tag)) return 'shift';
+  if (/^@tnb(?:-|$)/.test(tag)) return 'tnb';
+  if (tag === '@haraworks-home') return 'haraworks';
+  if (tag === '@zuizui') return 'zuizui';
+  if (tag === '@smoke' || tag === '@regression') return 'cart';
+  return '';
+}
+
 function loadState() {
   state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : initialState;
+  for (const suite of state.suites) {
+    suite.module ??= inferSuiteModule(suite.tag);
+  }
   for (const suite of [...state.suites, ...state.runs.map(run => run.suite)]) {
     suite.environment ??= inferEnvironment(suite.tag);
   }
@@ -336,10 +351,19 @@ function suiteValues(input, currentEnvironment) {
   };
 }
 
+function suiteModule(input, currentModule = '') {
+  if (input.module === undefined) return currentModule;
+  if (typeof input.module !== 'string' || !Object.hasOwn(suiteModules, input.module)) {
+    throw bad('Module Test Script không hợp lệ.');
+  }
+  return input.module;
+}
+
 const staticFiles = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/suite-modules.mjs': ['suite-modules.mjs', 'text/javascript; charset=utf-8'],
 };
 
 function summary(run) {
@@ -362,7 +386,8 @@ async function route(req, res) {
   if (pathname === '/api/suites') {
     if (method === 'GET') return json(res, 200, state.suites);
     if (method === 'POST') {
-      const suite = { id: randomUUID(), ...suiteValues(await body(req)) };
+      const input = await body(req);
+      const suite = { id: randomUUID(), ...suiteValues(input), module: suiteModule(input) };
       state.suites.push(suite);
       save();
       return json(res, 201, suite);
@@ -380,9 +405,11 @@ async function route(req, res) {
     const index = state.suites.findIndex(suite => suite.id === match[1]);
     if (index < 0) throw bad('Không tìm thấy bộ test.', 404);
     if (method === 'PUT') {
-      const values = suiteValues(input, state.suites[index].environment);
-      for (const key of optionalSuiteKeys) delete state.suites[index][key];
-      Object.assign(state.suites[index], values);
+      const suite = state.suites[index];
+      const values = suiteValues(input, suite.environment);
+      const module = suiteModule(input, suite.module);
+      for (const key of optionalSuiteKeys) delete suite[key];
+      Object.assign(suite, values, { module });
       save();
       return json(res, 200, { ok: true });
     }
