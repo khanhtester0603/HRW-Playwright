@@ -639,6 +639,11 @@ test.describe('LnD quyền quản lý lớp của NV-B', () => {
     'Mở Quản lý lớp học và kiểm tra tab Tất cả',
     'Mở lớp AITEST B9 và kiểm tra lịch đã công bố và lịch trong drawer',
   ) }, async ({ managerPage }) => {
+    await managerPage.route('**/*', route => (
+      ['GET', 'OPTIONS', 'HEAD'].includes(route.request().method())
+        ? route.fallback()
+        : route.abort('blockedbyclient')
+    ));
     const classes = new ClassManagementPage(managerPage);
     await classes.open();
     await expect(classes.content.getByText('Tất cả', { exact: true })).toBeVisible();

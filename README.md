@@ -224,6 +224,11 @@ Test nằm trong `tests/staging/lnd/`, đăng nhập bằng role `default` của
 `fixtures/lnd-data.js`. Mọi dữ liệu tạo mới có tiền tố `AITEST` và hậu tố
 `RUN=yyyyMMddHHmm` (đặt cố định bằng biến `LND_RUN`).
 
+Để dọn môn tạm còn sót trước nhóm D1 hoặc D3, đặt `LND_RUN` của lượt tạo môn,
+`LND_TEMP_SUBJECT_CLEANUP_ORIGIN` trùng `LND_BASE_URL`, và
+`LND_TEMP_SUBJECT_CLEANUP_IDS` là danh sách ID môn đã xác minh, phân cách bằng dấu phẩy.
+Thiếu phạm vi này thì bước dọn môn còn sót tự bỏ qua.
+
 | Nhóm | File | Tag | Ghi chú |
 | --- | --- | --- | --- |
 | Smoke | `smoke.spec.js` | `@lnd-smoke` | Chỉ đọc |
