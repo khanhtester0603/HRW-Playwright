@@ -70,11 +70,10 @@ p { color: var(--muted); line-height: 1.55; font-size: 14px; }
 .suite-row:last-child { border-bottom: 0; }
 .suite-row strong { display: block; margin-bottom: 4px; font-size: 13px; }
 .tag { display: inline-block; padding: 4px 7px; border-radius: 5px; background: #f1edff; color: #5136bb; font: 11px ui-monospace, monospace; overflow-wrap: anywhere; }
+.suite-filters { display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 300px); gap: 12px; margin-bottom: 18px; }
 .suite-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; }
-.suite-environment + .suite-environment { margin-top: 18px; }
-.suite-environment h3 { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
 .suite-card { padding: 18px; display: grid; gap: 11px; }
-.suite-card h4 { margin: 0; font-size: 17px; letter-spacing: -.025em; }
+.suite-card h3 { margin: 0; font-size: 17px; letter-spacing: -.025em; }
 .suite-card .actions { justify-content: flex-start; flex-wrap: wrap; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
