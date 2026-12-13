@@ -15,6 +15,7 @@ const TEMP_NAME = /^AITEST Môn tạm (\d{12})$/;
 const SHORT_CODE = /^AITEST-([TUVC])(\d{12})$/;
 const LEGACY_CODE = /^AITEST-MH-TMP-[A-Za-z0-9_-]+$/;
 const SUBJECT_PATH = /^\/lnd\/(edit|manager\/detail)\/([a-f0-9]{24})$/;
+const RECENT_RUN_WINDOW_MS = 2 * 60 * 60 * 1000;
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const DIAGNOSTIC_METHODS = new Set([...READ_METHODS, 'POST', 'PUT', 'PATCH', 'DELETE', 'CONNECT', 'TRACE']);
 const ERROR_NAMES = new Set(['Error', 'TimeoutError', 'TypeError', 'SyntaxError', 'RangeError', 'TargetClosedError']);
@@ -92,7 +93,7 @@ async function guardRequests(context, apply, recordBlocked) {
   });
   return {
     endLogin() { signingIn = false; },
-    async confirm(page, candidate, dialog, button) {
+    async confirm(page, candidate, button) {
       if (!apply || !atStagingPath(page, candidate.path)) return false;
       target = { page, id: candidate.id, path: candidate.path };
       try {
@@ -105,14 +106,30 @@ async function guardRequests(context, apply, recordBlocked) {
           button.click({ timeout: 5_000 }),
         ]);
         if (!response.ok()) return false;
-        await expect(dialog).toBeHidden({ timeout: 10_000 });
-        await expect(page).toHaveURL(`${STAGING_ORIGIN}${LIST_PATH}`, { timeout: 10_000 });
-        return true;
+        const body = await response.text();
+        if (body.trim() && JSON.parse(body)?.error) return false;
+        return await subjectIsGone(page, candidate.detailUrl);
       } finally {
         target = undefined;
       }
     },
   };
+}
+
+async function subjectIsGone(page, detailUrl) {
+  const response = await page.request.get(detailUrl, {
+    headers: { 'Cache-Control': 'no-cache' },
+    maxRedirects: 0,
+    timeout: 15_000,
+  });
+  if (response.status() === 404) return true;
+  if (!response.ok()) return false;
+  const payload = await response.json();
+  if (payload?.error) return true;
+  if (!Object.hasOwn(payload ?? {}, 'data')) return false;
+  const detail = payload.data && Object.hasOwn(payload.data, 'lndSubject')
+    ? payload.data.lndSubject : payload.data;
+  return detail == null || (typeof detail === 'object' && Object.keys(detail).length === 0);
 }
 
 async function readList(page, setPageNumber) {
@@ -165,12 +182,13 @@ async function readList(page, setPageNumber) {
   }
 }
 
-function verifyListRow(row, currentRun) {
+function verifyListRow(row, currentRun, oldestRecentRun) {
   const run = TEMP_NAME.exec(row.name)?.[1];
   const short = SHORT_CODE.exec(row.code);
   if (!run || (!short && !LEGACY_CODE.test(row.code))) return { reason: 'identity-pattern' };
   if (short && short[2] !== run) return { reason: 'run-mismatch' };
   if (run >= currentRun || run === process.env.LND_RUN) return { reason: 'current-or-future-run' };
+  if (run >= oldestRecentRun) return { reason: 'recent-run' };
   if (row.links.length !== 1) return { reason: 'detail-link' };
   const link = new URL(row.links[0]);
   const match = SUBJECT_PATH.exec(link.pathname);
@@ -185,7 +203,7 @@ function verifyListRow(row, currentRun) {
   return { id, path: link.pathname, draft, code: row.code, name: row.name };
 }
 
-async function readDetail(page, candidate, learnerCountFields) {
+async function readDetail(page, candidate, numericDetailFields) {
   const responsePromise = page.waitForResponse(response => {
     const url = new URL(response.url());
     return url.origin === STAGING_ORIGIN && url.pathname.startsWith('/call/lnd/subject/')
@@ -197,18 +215,13 @@ async function readDetail(page, candidate, learnerCountFields) {
     responsePromise,
     page.goto(`${STAGING_ORIGIN}${candidate.path}`, { waitUntil: 'domcontentloaded', timeout: 15_000 }),
   ]);
-  if (!response.ok() || !document?.ok() || !atStagingPath(page, candidate.path)) return 'detail-unavailable';
+  if (!response.ok() || !document?.ok() || !atStagingPath(page, candidate.path)) {
+    return { reason: 'detail-unavailable' };
+  }
   const payload = await response.json();
   const detail = payload?.data?.lndSubject ?? payload?.data;
-  for (const field of Object.keys(detail ?? {})) {
-    if (/^[a-z][a-z0-9_]{0,63}$/i.test(field)
-      && /learner|enroll?ment|student|participant|registration/i.test(field)
-      && (/count|total|number|^num/i.test(field) || typeof detail[field] === 'number')) {
-      learnerCountFields.add(field);
-    }
-  }
   if (payload?.error || detail?.id !== candidate.id || detail.code !== candidate.code || detail.name !== candidate.name) {
-    return 'detail-identity';
+    return { reason: 'detail-identity' };
   }
   if (candidate.draft) {
     await expect(page.getByRole('textbox', { name: 'Nhập mã môn học', exact: true })).toHaveValue(candidate.code);
@@ -216,15 +229,21 @@ async function readDetail(page, candidate, learnerCountFields) {
     await expect(page.getByRole('button', { name: 'Xuất bản', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Xóa', exact: true })).toBeVisible();
   } else {
+    if (numericDetailFields) {
+      for (const [field, value] of Object.entries(detail)) {
+        if (typeof value === 'number' && /^[a-z][a-z0-9_]{0,63}$/i.test(field)) numericDetailFields.add(field);
+      }
+    }
+    if (detail.totalLearners !== 0 || detail.totalEnrollments !== 0) return { reason: 'zero-counts-unverified' };
     await expect(main(page).getByText(candidate.name, { exact: true })).toBeVisible();
     await expect(subjectStatusText(page)).toBeVisible();
-    if (detail.totalLearners !== 0 || detail.totalEnrollments !== 0) return 'zero-counts-unverified';
     const history = await readVersionHistory(page);
     if (!history.includes('Ngày xuất bản') || !/\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}/.test(history)) {
-      return 'publication-state';
+      return { reason: 'publication-state' };
     }
   }
-  return atStagingPath(page, candidate.path) ? undefined : 'detail-origin';
+  if (!atStagingPath(page, candidate.path)) return { reason: 'detail-origin' };
+  return { detailUrl: response.url() };
 }
 
 async function deleteFromDetail(page, candidate, guard) {
@@ -232,12 +251,12 @@ async function deleteFromDetail(page, candidate, guard) {
   if (candidate.draft) {
     await page.getByRole('button', { name: 'Xóa', exact: true }).click();
     const confirm = page.getByRole('dialog').filter({ hasText: 'Xác nhận xoá môn học' });
-    return guard.confirm(page, candidate, confirm, confirm.getByRole('button', { name: 'Đồng ý', exact: true }));
+    return guard.confirm(page, candidate, confirm.getByRole('button', { name: 'Đồng ý', exact: true }));
   }
   await openSubjectMoreMenu(page);
   await page.getByText('Xóa môn học', { exact: true }).filter({ visible: true }).click();
   const confirm = page.getByRole('dialog').filter({ hasText: 'Xác nhận xóa' });
-  return guard.confirm(page, candidate, confirm, confirm.getByRole('button', { name: /^(Xóa|Xoá)$/ }));
+  return guard.confirm(page, candidate, confirm.getByRole('button', { name: /^(Xóa|Xoá)$/ }));
 }
 
 function report(row, status, reason) {
@@ -251,7 +270,7 @@ async function run() {
   const args = process.argv.slice(2);
   const apply = args.length === 1 && args[0] === '--apply';
   const blocked = new Map();
-  const learnerCountFields = new Set();
+  const numericDetailFields = apply ? undefined : new Set();
   let credentials = [];
   let step = 'login';
   let pageNumber;
@@ -292,8 +311,10 @@ async function run() {
     const list = await readList(page, number => { pageNumber = number; });
     step = 'verify-row';
     const rows = list.filter(row => TEMP_NAME.test(row.name) || SHORT_CODE.test(row.code) || LEGACY_CODE.test(row.code));
-    const currentRun = runStamp();
-    const candidates = rows.map(row => verifyListRow(row, currentRun));
+    const now = new Date();
+    const currentRun = runStamp(now);
+    const oldestRecentRun = runStamp(new Date(now.getTime() - RECENT_RUN_WINDOW_MS));
+    const candidates = rows.map(row => verifyListRow(row, currentRun, oldestRecentRun));
     for (const [index, candidate] of candidates.entries()) {
       step = 'verify-row';
       const row = rows[index];
@@ -302,21 +323,21 @@ async function run() {
         continue;
       }
       const duplicate = list.filter(row => row.links.some(href => new URL(href).pathname.endsWith(`/${candidate.id}`))).length !== 1;
-      let reason = 'duplicate-id';
+      let detail = { reason: 'duplicate-id' };
       if (!duplicate) {
         step = 'read-detail';
-        reason = await readDetail(page, candidate, learnerCountFields).catch(error => {
+        detail = await readDetail(page, candidate, numericDetailFields).catch(error => {
           reportFailure(error);
-          return 'detail-unavailable';
+          return { reason: 'detail-unavailable' };
         });
       }
-      if (reason) {
-        report(candidate, 'unresolved', reason);
+      if (detail.reason) {
+        report(candidate, 'unresolved', detail.reason);
       } else if (!apply) {
         report(candidate, 'candidate');
       } else {
         step = 'delete';
-        const deleted = await deleteFromDetail(page, candidate, guard).catch(error => {
+        const deleted = await deleteFromDetail(page, { ...candidate, detailUrl: detail.detailUrl }, guard).catch(error => {
           reportFailure(error);
           return false;
         });
@@ -336,8 +357,8 @@ async function run() {
       for (const [request, count] of blocked) {
         console.log(JSON.stringify({ ...JSON.parse(request), blocked: count }));
       }
-      if (learnerCountFields.size) {
-        console.log(JSON.stringify({ learnerCountFields: [...learnerCountFields].sort() }));
+      if (numericDetailFields?.size) {
+        console.log(JSON.stringify({ numericDetailFields: [...numericDetailFields].sort() }));
       }
     }
   }

@@ -238,13 +238,13 @@ node fixtures/lnd-cleanup.js --apply  # Xóa các môn đủ điều kiện đã
 
 Công cụ chạy riêng trên staging `https://ic.zuizui.io`, dùng tài khoản Zuizui
 role `default` từ `.env.zuizui.local`. Chế độ báo cáo chỉ cho phép đăng nhập
-và đọc dữ liệu. Báo cáo chỉ in thông tin nhận diện môn AITEST và kết quả kiểm
-tra. Hãy chạy khi các lượt test LnD đã kết thúc.
+và đọc dữ liệu. Hãy chạy khi các lượt test LnD đã kết thúc.
 
 - Chỉ xét môn có tên đúng mẫu `AITEST Môn tạm <12 chữ số>` và mã
   `AITEST-[TUVC]<12 chữ số>` hoặc `AITEST-MH-TMP-*`. RUN của mã rút gọn
   phải khớp với RUN trong tên. Công cụ bỏ qua RUN hiện tại, RUN tương lai
-  và RUN được đặt qua `LND_RUN`.
+  và RUN được đặt qua `LND_RUN` với lý do `current-or-future-run`. RUN trong
+  2 giờ trước thời điểm kiểm tra được bỏ qua với lý do `recent-run`.
 - Công cụ đối chiếu mã, tên và ID với dữ liệu chi tiết lấy theo ID trên
   staging. ID môn AITEST cố định trong fixture luôn được loại trừ.
 - Môn nháp chỉ được xóa qua trang `/lnd/edit/:id`. Môn đã xuất bản chỉ đủ
@@ -252,6 +252,11 @@ tra. Hãy chạy khi các lượt test LnD đã kết thúc.
   tiết xác nhận cả `totalLearners` và `totalEnrollments` bằng số 0.
   Trường bị thiếu, dữ liệu mâu thuẫn hoặc thông tin chưa xác minh được sẽ
   được báo là `unresolved` và lệnh trả mã thoát 1.
+- Trong chế độ báo cáo, `numericDetailFields` chỉ liệt kê tên các trường
+  kiểu số trong dữ liệu chi tiết của môn loại `C` đã xuất bản.
+- Công cụ chỉ báo `deleted` khi DELETE thành công, phản hồi không chứa
+  lỗi và API chi tiết đọc lại theo cùng ID trả về HTTP 404, báo lỗi trong
+  nội dung phản hồi thành công hoặc trả dữ liệu rỗng.
 
 | Nhóm | File | Tag | Ghi chú |
 | --- | --- | --- | --- |
