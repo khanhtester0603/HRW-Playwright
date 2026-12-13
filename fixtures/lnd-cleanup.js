@@ -8,6 +8,7 @@ const {
 const { FIXED, LND_BASE_URL, runStamp } = require('./lnd-data');
 
 const STAGING_ORIGIN = 'https://ic.zuizui.io';
+const CDN_ORIGINS = new Set([appOrigin, loginOrigin, STAGING_ORIGIN]);
 const LIST_PATH = '/lnd/manager/list';
 const DELETE_PATH = '/call/lnd/subject/delete';
 const TEMP_NAME = /^AITEST Môn tạm (\d{12})$/;
@@ -53,13 +54,16 @@ function atStagingPath(page, path) {
 function isLoginRequest(url) {
   return (url.origin === loginOrigin && [
     '/account/login', '/account/selectorg', '/connect/authorize', '/connect/token',
-  ].includes(url.pathname)) || (
-    (url.origin === appOrigin || url.origin === STAGING_ORIGIN) && url.pathname === '/signin-oidc'
-  );
+  ].includes(url.pathname)) || (url.origin === appOrigin && url.pathname === '/signin-oidc');
 }
 
-// Both modes block writes during login, discovery and verification. Only the UI
-// confirmation for a freshly verified ID can authorize one staging DELETE.
+function isStagingInfrastructureRequest(url) {
+  return (url.origin === STAGING_ORIGIN && url.pathname === '/signin-oidc')
+    || (CDN_ORIGINS.has(url.origin) && url.pathname.startsWith('/cdn-cgi/'));
+}
+
+// Allow the sign-in and CDN infrastructure POSTs needed for navigation.
+// Only the UI confirmation for a freshly verified ID can authorize one staging DELETE.
 async function guardRequests(context, apply, recordBlocked) {
   let signingIn = true;
   let target;
@@ -78,7 +82,10 @@ async function guardRequests(context, apply, recordBlocked) {
       }
       return route.fulfill({ response });
     }
-    if (signingIn && request.method() === 'POST' && isLoginRequest(url)) return route.continue();
+    if (request.method() === 'POST'
+      && (isStagingInfrastructureRequest(url) || (signingIn && isLoginRequest(url)))) {
+      return route.continue();
+    }
     if (READ_METHODS.has(request.method()) && url.pathname !== DELETE_PATH) return route.continue();
     recordBlocked(request.method(), url);
     return route.abort();
