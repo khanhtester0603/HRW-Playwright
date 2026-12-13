@@ -7,7 +7,7 @@ const {
   readVersionHistory, hideSubject, pickEmployee, ratingStars,
 } = require('../../../environments/staging/pages/LND/lnd-pages');
 
-// D2. Luồng học viên E2E [GHI-TỒN DƯ] P1 — @persistent.
+// D2. Luồng học viên E2E [GHI-TỒN DƯ] P1 — @persistent (Platform chọn qua @lnd-persistent để không lẫn ca Thông báo).
 // Mỗi lượt tạo 1 môn AITEST-E<RUN> (mã tối đa 20 ký tự), 1 lượt học cho chính admin, 1 đánh giá; cuối luồng
 // môn được chuyển Ẩn (W-10, afterAll). Môn đã có lượt học không xoá được, nên dữ liệu này tồn dư.
 // KHÔNG chạy trong `npm test`; chạy thủ công, tối đa 1 lần/tuần: npm run test:lnd:persistent
@@ -141,7 +141,7 @@ async function submitRating(page) {
 
 const examStat = (page, label) => page.getByText(label, { exact: true }).locator('xpath=..');
 
-test.describe.serial('LnD luồng học viên E2E', { tag: ['@lnd', '@persistent'] }, () => {
+test.describe.serial('LnD luồng học viên E2E', { tag: ['@lnd', '@persistent', '@lnd-persistent'] }, () => {
   test.describe.configure({ timeout: 300_000 });
 
   test.afterAll(async ({ browser, lndAuthFile }) => {

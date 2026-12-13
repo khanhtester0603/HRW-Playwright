@@ -34,6 +34,15 @@
         <option value="production">Production · haraworks.vn</option>
       </select></label>
       <label>Tag Playwright<input name="tag" maxlength="48" pattern="@[a-zA-Z0-9_\-]+" placeholder="@smoke"><small>Để trống để chạy tất cả test trong môi trường đã chọn.</small></label>
+      <label>Tag loại trừ<input name="grepInvert" maxlength="48" pattern="@[a-zA-Z0-9_\-]+" placeholder="@persistent"><small>Tuỳ chọn. Bỏ qua các case có tag này.</small></label>
+      <div class="form-grid">
+        <label>Số worker<input name="workers" type="number" min="1" max="8" step="1" placeholder="Mặc định"></label>
+        <label>Số lần chạy lại<input name="retries" type="number" min="0" max="3" step="1" placeholder="Mặc định"></label>
+      </div>
+      <label class="delete-option write-option">
+        <input type="checkbox" name="allowWrite">
+        <span>Ghi dữ liệu AITEST lên staging<small>Đặt ANN_ALLOW_WRITE=1 khi chạy. Platform sẽ hỏi xác nhận trước mỗi lần chạy bộ test này.</small></span>
+      </label>
       <label>Mô tả<textarea name="description" maxlength="300" rows="3" placeholder="Phạm vi kiểm thử"></textarea></label>
       <div class="actions"><button type="button" class="button secondary" id="cancel-dialog">Hủy</button><button class="button primary">Lưu Test Script</button></div>
     </form>

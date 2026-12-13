@@ -86,6 +86,9 @@ function readResults(report, output) {
   return cases;
 }
 
+// Khớp đúng một tag trong chuỗi "tiêu đề @tag1 @tag2" mà Playwright dùng để lọc.
+const tagPattern = tag => '(?:^|\\s)' + tag + '(?=\\s|$)';
+
 function playwrightArgs(suite) {
   const args = [
     require.resolve('@playwright/test/cli'), 'test',
@@ -93,7 +96,11 @@ function playwrightArgs(suite) {
     '--project=' + suite.environment,
     path.join(root, 'tests', suite.environment) + path.sep,
   ];
-  if (suite.tag) args.push('--grep', '(?:^|\\s)' + suite.tag + '(?=\\s|$)');
+  if (suite.tag) args.push('--grep', tagPattern(suite.tag));
+  // Thiết lập tuỳ chọn của bộ test; bộ không có các trường này giữ nguyên lệnh như trước.
+  if (suite.grepInvert) args.push('--grep-invert', tagPattern(suite.grepInvert));
+  if (suite.workers !== undefined) args.push('--workers=' + suite.workers);
+  if (suite.retries !== undefined) args.push('--retries=' + suite.retries);
   return args;
 }
 
@@ -193,12 +200,16 @@ function work() {
     fs.writeFileSync(selectionFile, run.selectedCase.selector + '\n');
     args.push('--test-list', selectionFile, '--no-deps');
   }
+  const env = { ...process.env };
+  // Chỉ bộ test bật allowWrite mới được ghi dữ liệu AITEST; không thừa hưởng cờ từ tiến trình Platform.
+  delete env.ANN_ALLOW_WRITE;
+  if (run.suite.allowWrite === true) env.ANN_ALLOW_WRITE = '1';
   child = spawn(process.execPath, args, {
     cwd: root,
     detached: useProcessGroup,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
-      ...process.env,
+      ...env,
       FORCE_COLOR: '0',
       DEMO_REGRESSION: run.regression ? '1' : '0',
       HRW_PLATFORM_RUN: '1',
@@ -290,14 +301,39 @@ function field(input, name, max, required = false) {
   return value.trim();
 }
 
+const validTag = /^@[a-zA-Z0-9_-]+$/;
+// Các trường tuỳ chọn: chỉ lưu khi được đặt, để bộ test cũ chạy đúng lệnh như trước.
+const optionalSuiteKeys = ['grepInvert', 'workers', 'retries', 'allowWrite'];
+
+function optionalInteger(input, name, min, max, message) {
+  const value = input[name];
+  if (value === undefined || value === null || value === '') return undefined;
+  const number = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value;
+  if (!Number.isInteger(number) || number < min || number > max) throw bad(message);
+  return number;
+}
+
 function suiteValues(input, currentEnvironment) {
   const tag = field(input, 'tag', 48);
-  if (tag && !/^@[a-zA-Z0-9_-]+$/.test(tag)) throw bad('Tag phải có dạng @regression hoặc @smoke.');
+  if (tag && !validTag.test(tag)) throw bad('Tag phải có dạng @regression hoặc @smoke.');
   const environment = input.environment ?? currentEnvironment ?? inferEnvironment(tag);
   if (typeof environment !== 'string' || !Object.hasOwn(environments, environment)) {
     throw bad('Môi trường phải là Staging hoặc Production.');
   }
-  return { name: field(input, 'name', 80, true), description: field(input, 'description', 300), tag, environment };
+  const grepInvert = field(input, 'grepInvert', 48);
+  if (grepInvert && !validTag.test(grepInvert)) throw bad('Tag loại trừ phải có dạng @persistent.');
+  const workers = optionalInteger(input, 'workers', 1, 8, 'Số worker phải là số nguyên từ 1 đến 8.');
+  const retries = optionalInteger(input, 'retries', 0, 3, 'Số lần chạy lại phải là số nguyên từ 0 đến 3.');
+  if (input.allowWrite !== undefined && typeof input.allowWrite !== 'boolean') {
+    throw bad('Tùy chọn ghi dữ liệu không hợp lệ.');
+  }
+  return {
+    name: field(input, 'name', 80, true), description: field(input, 'description', 300), tag, environment,
+    ...(grepInvert && { grepInvert }),
+    ...(workers !== undefined && { workers }),
+    ...(retries !== undefined && { retries }),
+    ...(input.allowWrite === true && { allowWrite: true }),
+  };
 }
 
 const staticFiles = {
@@ -344,7 +380,9 @@ async function route(req, res) {
     const index = state.suites.findIndex(suite => suite.id === match[1]);
     if (index < 0) throw bad('Không tìm thấy bộ test.', 404);
     if (method === 'PUT') {
-      Object.assign(state.suites[index], suiteValues(input, state.suites[index].environment));
+      const values = suiteValues(input, state.suites[index].environment);
+      for (const key of optionalSuiteKeys) delete state.suites[index][key];
+      Object.assign(state.suites[index], values);
       save();
       return json(res, 200, { ok: true });
     }

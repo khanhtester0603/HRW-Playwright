@@ -53,7 +53,14 @@ const primary = (url, label) => link(url, label, 'button primary');
 const empty = (icon, title, message) => `<div class="empty"><span aria-hidden="true">${icon}</span><strong>${e(title)}</strong><p>${e(message)}</p></div>`;
 const head = (title, description, button = '') => `<div class="page-head"><div><h1>${e(title)}</h1><p>${e(description)}</p></div>${button}</div>`;
 const panel = (title, contents, action = '') => `<section class="panel"><div class="panel-head"><h2>${e(title)}</h2>${action}</div>${contents}</section>`;
-const tag = suite => `<span class="tag">${e(suite.tag || 'Tất cả test')}</span>`;
+const writeLabel = 'Ghi dữ liệu AITEST lên staging';
+const writeWarning = suite => suite?.allowWrite ? `<span class="write-warning" title="Lần chạy đặt ANN_ALLOW_WRITE=1">⚠ ${writeLabel}</span>` : '';
+const tag = suite => `<span class="tag">${e(suite.tag || 'Tất cả test')}</span>` +
+  (suite.grepInvert ? ` <span class="tag">không gồm ${e(suite.grepInvert)}</span>` : '') + writeWarning(suite);
+const suiteOptions = suite => [
+  suite.workers !== undefined && 'workers ' + suite.workers,
+  suite.retries !== undefined && 'retries ' + suite.retries,
+].filter(Boolean).join(' · ');
 const metric = (icon, value, title) => `<div class="metric"><span class="metric-icon" aria-hidden="true">${icon}</span><strong>${e(value)}</strong><small>${e(title)}</small></div>`;
 const option = (value, title) => `<option value="${e(value)}">${e(title)}</option>`;
 
@@ -76,7 +83,7 @@ function searchText(value) {
 function selectOptions(selectId) {
   if (selectId === 'suite-select') {
     return suites.map(suite => {
-      const title = suite.name + ' · ' + environments[suite.environment].label;
+      const title = suite.name + ' · ' + environments[suite.environment].label + (suite.allowWrite ? ' · ⚠ ' + writeLabel : '');
       return { value: suite.id, title, search: title + ' ' + suite.tag };
     });
   }
@@ -241,6 +248,7 @@ function manageSuites() {
   const renderCard = suite => `<article class="suite-card">
     <div>${tag(suite)}</div><h2>${e(suite.name)}</h2>
     ${suite.description ? '<p>' + e(suite.description) + '</p>' : ''}
+    ${suiteOptions(suite) ? '<p><small>' + e(suiteOptions(suite)) + '</small></p>' : ''}
     <div class="actions">${primary('#execute/' + suite.id, '▷ Chạy')}
     ${link('#suites/' + suite.id, 'Chi tiết', 'button secondary')}
     <button class="button secondary" data-edit="${suite.id}">Sửa</button>
@@ -267,6 +275,7 @@ function suiteDetail({ suite, cases }) {
   const environment = environments[suite.environment];
   return link('#suites', '‹ Về danh sách Test Script') +
     head(suite.name, environment.label + ' · ' + environment.url, primary('#execute/' + suite.id, '▷ Chạy Test Script')) +
+    `<p>${tag(suite)}${suiteOptions(suite) ? ' <small>' + e(suiteOptions(suite)) + '</small>' : ''}</p>` +
     (suite.description ? '<p>' + e(suite.description) + '</p>' : '') +
     panel('Checklist · ' + cases.length + ' case', items
       ? `<div class="panel-body checklist">${items}</div>`
@@ -277,7 +286,7 @@ function execute(suite, selectedCase) {
   const form = `<form id="run-form" class="panel-body">
     <div class="form-error" role="alert" hidden></div>
     <div class="form-grid">
-      ${selectedCase ? `<div><strong>${e(suite.name)}</strong><p>${e(selectedCase.title)}</p>
+      ${selectedCase ? `<div><strong>${e(suite.name)}</strong>${writeWarning(suite)}<p>${e(selectedCase.title)}</p>
         <input type="hidden" name="suiteId" value="${e(suite.id)}">
         <input type="hidden" name="caseId" value="${e(selectedCase.id)}"></div>`
         : searchableSelect('suite-select', 'suiteId', 'Test Script', 'Chọn Test Script')}
@@ -395,7 +404,9 @@ function openSuite(id) {
   document.querySelector('#suite-error').hidden = true;
   suiteForm.reset();
   suiteForm.elements.environment.value = editing?.environment || 'staging';
-  for (const name of ['name', 'tag', 'description']) suiteForm.elements[name].value = editing?.[name] || '';
+  for (const name of ['name', 'tag', 'grepInvert', 'description']) suiteForm.elements[name].value = editing?.[name] || '';
+  for (const name of ['workers', 'retries']) suiteForm.elements[name].value = editing?.[name] ?? '';
+  suiteForm.elements.allowWrite.checked = editing?.allowWrite === true;
   dialog.showModal();
 }
 
@@ -406,7 +417,9 @@ suiteForm.onsubmit = async event => {
   const submit = suiteForm.querySelector('button:not([type])');
   submit.disabled = true;
   try {
-    await api(editing ? '/api/suites/' + editing.id : '/api/suites', editing ? 'PUT' : 'POST', Object.fromEntries(new FormData(suiteForm)));
+    const values = Object.fromEntries(new FormData(suiteForm));
+    values.allowWrite = suiteForm.elements.allowWrite.checked;
+    await api(editing ? '/api/suites/' + editing.id : '/api/suites', editing ? 'PUT' : 'POST', values);
     dialog.close();
     await render();
   } catch (error) {
@@ -480,6 +493,9 @@ app.addEventListener('submit', async event => {
       await api('/api/runs/' + form.dataset.runId + '/stop', 'POST');
       if (form.isConnected) await render();
     } else if (form.id === 'run-form') {
+      const suite = suites.find(item => item.id === values.get('suiteId'));
+      if (suite?.allowWrite && !confirm('⚠ ' + writeLabel + ' (ANN_ALLOW_WRITE=1).\n\nTest Script “' + suite.name + '”' +
+        (values.has('caseId') ? ', case đã chọn' : ', toàn bộ') + ' sẽ tạo dữ liệu AITEST thật. Tiếp tục chạy?')) return;
       const run = await api('/api/runs', 'POST', {
         build: values.get('build'), suiteId: values.get('suiteId'),
         ...(values.has('caseId') && { caseId: values.get('caseId') }),

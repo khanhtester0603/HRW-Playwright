@@ -116,6 +116,29 @@ trong `.platform-data/`. Chạy một instance cho mỗi thư mục dữ liệu.
 đổi thư mục bằng `HRW_DATA_DIR` và đổi cổng bằng `PORT`. Mã build là nhãn
 cho lần chạy. Playwright thực thi test từ checkout đang chạy platform.
 
+### Thiết lập tuỳ chọn của bộ test
+
+Hộp thoại Tạo/Sửa Test Script có thêm các ô tuỳ chọn. Để trống thì Platform
+chạy đúng lệnh như trước.
+
+| Ô | Giá trị | Tác dụng khi chạy |
+| --- | --- | --- |
+| Tag loại trừ | Một tag dạng `@persistent` | Thêm `--grep-invert` cho tag đó |
+| Số worker | Số nguyên 1–8 | Thêm `--workers=<n>` |
+| Số lần chạy lại | Số nguyên 0–3 | Thêm `--retries=<n>` |
+| Ghi dữ liệu AITEST lên staging | Bật/tắt | Đặt `ANN_ALLOW_WRITE=1` cho tiến trình Playwright |
+
+Thiết lập áp dụng cho cả chạy toàn bộ Test Script và **Chạy case**. Platform
+không nhận biến môi trường tự do. Khi tắt ô ghi dữ liệu, Platform bỏ
+`ANN_ALLOW_WRITE` khỏi môi trường của lần chạy, kể cả khi tiến trình Platform
+được khởi động với biến này. Bộ test bật ô ghi dữ liệu hiển thị nhãn cảnh báo
+**Ghi dữ liệu AITEST lên staging**, và Platform hỏi xác nhận trước mỗi lần chạy
+bộ đó, gồm chạy toàn bộ, chạy một case và **Chạy lại có trình duyệt**.
+
+Ví dụ, bộ Thông báo đầy đủ tương đương `npm run test:announcement`: tag
+`@announcement`, tag loại trừ `@persistent`, 1 worker, 0 lần chạy lại, bật ghi
+dữ liệu.
+
 ### Kích hoạt sau build
 
 CI chạy trên cùng máy có thể gửi yêu cầu HTTP sau khi bản build đã sẵn sàng
@@ -266,12 +289,16 @@ và đọc dữ liệu. Hãy chạy khi các lượt test LnD đã kết thúc.
 | Môn nháp tạm (D1) | `draft-subject.spec.js` | `@lnd-write` | Tạo rồi xoá |
 | Chứng nhận (D3) | `certificate.spec.js` | `@lnd-write` | Tạo rồi xoá |
 | Form đề thi (D4) | `exam-form.spec.js` | `@lnd-write` | Đóng không lưu |
-| Học viên E2E (D2) | `e2e-learner.spec.js` | `@persistent` | Để lại dữ liệu |
+| Học viên E2E (D2) | `e2e-learner.spec.js` | `@persistent`, `@lnd-persistent` | Để lại dữ liệu |
 
 `npm test` không chạy LnD. Chạy riêng bằng `npm run test:lnd`, lệnh này bỏ
 qua nhóm `@persistent`. Nhóm D2 tạo một môn và một lượt học không xoá được,
 rồi chuyển môn đó sang Ẩn. Chỉ chạy thủ công, tối đa một lần mỗi tuần, bằng
 `npm run test:lnd:persistent`.
+
+`@persistent` cũng gắn cho một số ca Thông báo. Trên Platform, bộ LnD để lại
+dữ liệu dùng tag `@lnd-persistent` (chỉ các ca LnD, gồm D2 và nhóm ghi của
+`duplicate-schedule.spec.js`) để không chạy lẫn ca Thông báo.
 
 Nếu một bước D2 bị lỗi giữa chừng, chạy tiếp trên đúng môn và lượt học đã tạo
 để không sinh thêm dữ liệu: đặt `LND_RUN` giống lượt cũ, cùng với
