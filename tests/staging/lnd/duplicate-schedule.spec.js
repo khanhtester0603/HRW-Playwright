@@ -616,7 +616,7 @@ async function recordFinalE2(page, item, testInfo) {
 
 const readTags = ['@lnd', '@lnd-smoke', '@lnd-read'];
 // Even inspecting a warning requires Cập nhật. A missing warning could persist the new session.
-const writeTags = ['@lnd', '@lnd-smoke', '@lnd-write', '@persistent'];
+const writeTags = ['@lnd', '@lnd-smoke', '@lnd-write', '@persistent', '@lnd-persistent'];
 
 function withFixture(value, reason, title, details, body) {
   if (value) {

@@ -122,6 +122,7 @@ dialog .actions { justify-content: flex-end; }
 .delete-option { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .delete-option input { margin: 2px 0 0; accent-color: #a12b50; }
 .delete-option small { display: block; margin-top: 4px; line-height: 1.45; }
+.write-warning { display: inline-block; margin-left: 6px; padding: 4px 7px; border-radius: 5px; background: #fbe9ef; color: #8c2344; font-size: 11px; font-weight: 750; }
 
 .searchable-select { display: grid; gap: 7px; min-width: 0; }
 .combo-field { position: relative; }
