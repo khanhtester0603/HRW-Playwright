@@ -49,3 +49,10 @@ Kiểm tra bằng hai tài khoản staging (`ZUIZUI` mặc định và `ZUIZUI_N
 | Trang app Task không có cookie | HTTP 302, `Location: /Account/Login?...` |
 | Query sai trường | HTTP 200 kèm `errors[].extensions.code = "Field"` và không có `data` đầy đủ. `task-api.js` đã từ chối mọi kết quả có `errors`. |
 | Idempotency key | Chưa kiểm chứng; cần thao tác ghi, chờ QC cho phép. Đã biết `POST /api/internal/tasks` không chống trùng. |
+
+## Đính chính về giao diện kiểm chứng (17/12/2026)
+
+- QC dùng giao diện panel `/task/me/<id>`. Các ảnh trước đây chụp ở `/task/detail/<id>` là giao diện cũ, bố cục và trường hiển thị khác.
+- Trên `/task/me/<id>`, task tạo bằng `createTask` + `assignTo_Id` **hiển thị đúng "Người thực hiện"**, dù `assignToEntity = null`. Nhận định "người thực hiện trống trên UI" chỉ đúng với giao diện cũ, không phải lỗi cần xử lý.
+- Giao diện thật có nhóm "Thông tin công việc" (Khách hàng, Ứng dụng, Nền tảng, Phân loại, Nguyên nhân, mã đề xuất/bản phát…) mà giao diện cũ không có. Chưa xác định BOT có phải điền nhóm này không.
+- Từ nay mọi kiểm chứng UI của BOT dùng `/task/me/<id>`.
