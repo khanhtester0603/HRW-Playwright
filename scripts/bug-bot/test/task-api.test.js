@@ -1,0 +1,21 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createTaskApi } = require('../task-api');
+
+const origin = 'https://tasks.zuizui.io';
+test('missing verified operations cannot reach network', () => {
+  assert.throws(() => createTaskApi({origin}), /chưa xác minh/i);
+});
+test('reject partial errors and disable HTTP retries and redirects', async () => {
+  let calls = 0;
+  const request = {async post(url, options) {
+    calls++;
+    assert.equal(url, origin + '/call/ta_api/graphql');
+    assert.equal(options.maxRedirects, 0);
+    assert.equal(options.maxRetries, 0);
+    return {ok: () => true, json: async () => ({data:{id:1}, errors:[{message:'secret'}]})};
+  }};
+  const api = createTaskApi({origin,request}, ({graphql}) => ({read: () => graphql('query Test { id }', {})}));
+  await assert.rejects(api.read(), /^Error: GraphQL/);
+  assert.equal(calls,1);
+});
