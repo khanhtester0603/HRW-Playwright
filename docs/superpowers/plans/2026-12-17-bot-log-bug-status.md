@@ -2,7 +2,7 @@
 
 **Cập nhật ngày 17/12/2026** · Nhánh `feature/bug-bot` · Chưa merge vào `main`
 
-**Đã triển khai R01–R10 và kiểm thử cục bộ.** B02 chờ theo yêu cầu. Chỉ dùng tài khoản ZUIZUI mặc định để xem trước trên staging khi có kết nối được phép. Lượt này không chạy test nghiệp vụ trên staging, ghi Task, cleanup hay truy cập production. Các số liệu trên staging ở mục 3 thuộc các lượt trước. Xem [checklist sau review](#review).
+**Chưa sẵn sàng merge.** Đã hoàn thành R01–R10 cục bộ. Ưu tiên [R11–R15](#premerge) trước khi nghiệm thu. B02 chờ theo yêu cầu. Chỉ dùng tài khoản ZUIZUI mặc định để xem trước trên staging khi có kết nối được phép. Lượt này không chạy test nghiệp vụ trên staging, ghi Task, cleanup hay truy cập production. Các số liệu trên staging ở mục 3 thuộc các lượt trước. Xem [checklist sau review](#review).
 
 ## 1. Quy trình đã duyệt
 
@@ -23,7 +23,7 @@ Thiết kế và kế hoạch ban đầu đã được duyệt. Nhóm triển kh
 | Bằng chứng theo bước | Đã có cho TNB, 8 case DEPL và các case ưu tiên LND, ANNOUNCEMENT, SHIFT. Chỉ che có chọn lọc (ảnh/video, ô email/tel/password, chữ giống email, số điện thoại, dãy số dài); chữ, nút và tên task vẫn đọc được. Chạy riêng từng case thì chụp đủ ảnh. Chạy cả bộ DEPL 121 test thì một số bước bị thiếu ảnh; đã nới thời gian chờ và ghi lý do bỏ qua vào metadata, chưa kiểm lại trên một lượt chạy cả bộ. |
 | Phân quyền, duyệt kế hoạch, chống trùng | Đã kiểm thử cục bộ với API giả, gồm thay đổi report sau khi duyệt, chạy đồng thời và chạy lại. |
 | Tạo task và phục hồi | Đã log thật qua CLI trên staging (2 bug AITEST, 8 bug DEPL), có đọc lại và chạy lại cho kết quả `skip`. Timeout và crash mới kiểm bằng API giả. |
-| Kiểm thử tự động | 84/84 kiểm thử cục bộ của bug-bot đạt. Bộ DEPL (121 test) đã chạy đầy đủ 2 lượt trên staging THL; mỗi lượt tự dọn hết chương trình AITEST. |
+| Kiểm thử tự động | 86/86 kiểm thử cục bộ của bug-bot đạt. Bộ DEPL (121 test) đã chạy đầy đủ 2 lượt trên staging THL; mỗi lượt tự dọn hết chương trình AITEST. |
 | Production DEMO | Chưa thực hiện thao tác trên production. |
 
 ### Các file của một lần chạy
@@ -112,9 +112,26 @@ Mốc đối chiếu là commit `556a0bd`. Có 66/66 kiểm thử BOT đạt. Pl
 Dấu chọn trong R04–R10, A06, B04–B06 và C đánh dấu phạm vi triển khai cục bộ. Nghiệm thu với hệ thống thật theo dõi riêng ở D và E.
 
 - Đã sửa script cho 14 case của C03R21548 ở commit `41e93ab` gồm L03, B03, B13, C01, C03, C12, C09, I11, E06, H09, H02, I03, F13, I09. C02 dùng chung phần chọn người thực hiện với C01 và không nằm trong 14 case lỗi. Đã điều chỉnh H09 theo BUG-08 đã rút, thêm ảnh H11 file 04. Commit `956a9ea` yêu cầu thấy CV5 ở Đã hoàn thành trước khi đánh dấu H11 và bỏ qua H04.
-- `node --test scripts/bug-bot/test/*.test.js` đạt 84/84. Ba test giỏ hàng cục bộ đạt 3/3. Playwright `--list` nhận 390 test trong 35 file, trong đó DEPL có 121 test trong 9 file. Chưa xác nhận 14 case hết lỗi trên THL.
+- `node --test scripts/bug-bot/test/*.test.js` đạt 86/86. Ba test giỏ hàng cục bộ đạt 3/3. Playwright `--list` nhận 390 test trong 35 file, trong đó DEPL có 121 test trong 9 file. Chưa xác nhận 14 case hết lỗi trên THL.
 - Chạy lại hàm lập kế hoạch với report và state cũ, giả lập danh sách task con rỗng. Cả 8 bug đều `skip` nhờ lịch sử cục bộ. H11, J08 và I04 vẫn không có ảnh. Report cũ thiếu metadata nên chưa thể suy ra tổng số bước cần ảnh.
 - B07 đã thử timeout, mất quyền và dừng tiến trình sau tạo bằng API giả. Sau khi đối soát không tạo trùng. C05 có kiểm thử Chromium cục bộ với hai phiên và retry.
+
+<a id="premerge"></a>
+
+### 4.3. Bàn giao cho Emnis-Script-Claude trước khi merge
+
+Mốc code `66bc2b6` trên `feature/bug-bot`. Review so với `main` tại `c875341`. Chỉ kiểm thử cục bộ. Không chạy staging, production, ghi Task hoặc dọn dữ liệu thật. B02 vẫn chờ. Giữ nguyên thay đổi ngoài phạm vi đang có trong working tree.
+
+- [x] **Tiêu đề BUG** — Commit `66bc2b6` đổi `[BUG] DEPL-B02 – Lưu nháp chỉ với tên` thành `[BUG] Lưu nháp chỉ với tên`. Mã nằm đầu mục Mô tả lỗi. Dry-run hiển thị tên mới. Chống trùng, tái phát, đối soát và cleanup vẫn nhận diện tiêu đề cũ. Không đổi task đã ghi. Đã đạt 86/86 test BOT.
+- [ ] **R11 · P1 · Xoá đúng lượt DEPL** — Trong `tests/staging/depl/08-delete-cleanup.spec.js` và `fixtures/depl/depl-api.js`, so khớp đầy đủ mã lượt kèm dấu cách và kiểm tra lại trước khi xoá. Giả lập QA1 và QA12, bảo đảm không xoá nhầm kể cả khi tên đổi sau truy vấn. Giữ riêng quy tắc dọn lượt cũ và nháp không tên.
+- [ ] **R12 · P1 · Che dữ liệu bị chia giữa các phần tử** — Trong `scripts/bug-bot/evidence.js`, kiểm tra cả văn bản hiển thị tổng hợp. Đã tái hiện email tách giữa hai span cho ảnh giống hệt ảnh gốc. Kiểm thử Chromium với email, số điện thoại tách node và nội dung thường. Bỏ ảnh có lý do nếu không thể che an toàn.
+- [ ] **R13 · P1 · Fixture DEPL trên checkout sạch** — `fixtures/depl/depl-data.js` tham chiếu `docs/DEPL/data` chưa được Git theo dõi. Dùng fixture giả có thể tái tạo hoặc tài liệu hoá `DEPL_DOCS_DIR` và kiểm tra đủ file trước mọi thao tác ghi, kể cả dọn lượt cũ. Không đưa tài liệu riêng hay dữ liệu thật vào Git. Thử cả trường hợp thiếu file.
+- [ ] **R14 · P2 · Kiểm tra đủ nhân viên** — `fixtures/depl/depl-test.js` chỉ đọc 50 người đầu. Đọc hết các trang hoặc dừng nếu không chứng minh được danh sách đầy đủ. Chỉ cache thành công sau khi kiểm tra toàn bộ. Test người thứ 51 ngoài nhóm AITEST, trang lỗi và danh sách hợp lệ.
+- [ ] **R15 · P2 · Ảnh nằm cùng dòng văn bản** — Đồng bộ `scripts/bug-bot/report.js` và `task-operations.js`. Parser nhận `Evidence ![](img/BUG-01-step-1.png)` nhưng HTML giữ nguyên văn bản. Hỗ trợ đúng hoặc từ chối trước duyệt. Test cả ảnh đứng riêng và ảnh trong câu, bảo đảm không âm thầm mất ảnh khi ghi.
+
+**Điều kiện bàn giao lại** — Thêm regression test cho từng mục. Kiểm tra từ checkout sạch với `node --test scripts/bug-bot/test/*.test.js`, `npm test -- --reporter=list` (giỏ hàng cục bộ), `npx playwright test --list --reporter=list`, `npm run test:depl -- --list --reporter=list` và `git diff --check main...HEAD`. Cập nhật kết quả, commit và phần chưa xác minh. Review lại trước khi đề xuất merge. Không push hoặc merge.
+
+### 4.4. Nghiệm thu sau khi được phép
 
 **Thứ tự tiếp tục khi mở lại phạm vi kiểm thử**
 
