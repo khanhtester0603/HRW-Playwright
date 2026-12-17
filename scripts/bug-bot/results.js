@@ -46,13 +46,14 @@ async function evidence(root, result, project, testId) {
   const images = [];
   for (const step of result.steps || []) {
     const stepTitle = sanitize(step.title);
-    const index = metadata.findIndex(m => m.stepTitle === stepTitle);
-    const m = index < 0 ? null : metadata.splice(index, 1)[0];
     const stepIndex = steps.length + 1;
+    const matches = metadata.filter(m => m.stepIndex === stepIndex && m.stepTitle === stepTitle);
+    const m = matches.length === 1 ? matches[0] : null;
     steps.push({ stepIndex, stepTitle, role: sanitize(m?.role || ''), url: safeUrl(m?.url || '') });
     if (!m || m.screenshot !== `step-${m.stepIndex}.png`) continue;
-    const image = attachments.find(a => a.name === m.screenshot && a.contentType === 'image/png');
-    const file = await attachmentPath(root, image?.path);
+    const candidates = attachments.filter(a => a.name === m.screenshot && a.contentType === 'image/png');
+    if (candidates.length !== 1) continue;
+    const file = await attachmentPath(root, candidates[0].path);
     if (file) images.push({ stepIndex, path: file });
   }
   return { steps, images };
@@ -66,9 +67,13 @@ async function readRun(dir, env) {
   const runs = new Map();
   for (const suite of report.suites) {
     for (const { test, spec, fullTitle } of cases(suite)) {
-      const project = test.projectName;
+      const unnamed = test.projectName === '' || test.projectName === undefined;
+      if (unnamed && !['staging', 'production'].includes(env)) {
+        throw new Error('Kết quả thiếu projectName. Hãy chỉ định --env staging hoặc --env production.');
+      }
+      const project = unnamed ? env : test.projectName;
+      if (typeof project !== 'string' || !/^[\w-]+$/.test(project)) throw new Error('Project không hợp lệ');
       if (env && project !== env) continue;
-      if (!/^[\w-]+$/.test(project)) throw new Error('Project không hợp lệ');
       if (!runs.has(project)) runs.set(project, {
         project, startTime, sourceId, runId: project + '-' + hash([startTime, sourceId, project]).slice(0, 24),
         stats: { passed: 0, failed: 0, skipped: 0, interrupted: 0, flaky: 0 }, bugs: [], flaky: [],

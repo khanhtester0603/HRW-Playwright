@@ -59,3 +59,31 @@ test('results / stable key', () => {
   assert.equal(bugKey('tests\\demo.spec.js', title), 'AUTO-' + hash);
   assert.throws(() => bugKey('file', title, 'E1\nE2'));
 });
+
+test('results / repeated titles require a unique match by step index and title', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'results-'));
+  t.after(() => fs.rm(dir, { recursive: true }));
+  const item = spec('E1', 'failed');
+  const result = item.tests[0].results[0];
+  result.steps = Array(4).fill({ title: 'Open' });
+  result.attachments = [2, 3, 3, 4].map(stepIndex => ({
+    name: `step-${stepIndex}.json`,
+    body: Buffer.from(JSON.stringify({ project: 'staging', testId: 'E1', retry: 0, stepIndex,
+      stepTitle: stepIndex === 4 ? 'Close' : 'Open', role: 'receiver' })).toString('base64'),
+  }));
+  await fs.writeFile(path.join(dir, 'results.json'), JSON.stringify({ suites: [{ specs: [item] }] }));
+  const [run] = await readRun(dir);
+  assert.deepEqual(run.bugs[0].steps.map(s => s.role), ['', 'receiver', '', '']);
+});
+
+test('results / legacy unnamed projects require explicit --env', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'results-'));
+  t.after(() => fs.rm(dir, { recursive: true }));
+  const item = spec('E1', 'failed');
+  for (const projectName of ['', undefined]) {
+    item.tests[0].projectName = projectName;
+    await fs.writeFile(path.join(dir, 'results.json'), JSON.stringify({ suites: [{ specs: [item] }] }));
+    await assert.rejects(readRun(dir), /--env/);
+    assert.equal((await readRun(dir, 'production'))[0].project, 'production');
+  }
+});
