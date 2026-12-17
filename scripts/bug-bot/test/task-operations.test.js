@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {taskOperations, toHtml, fromHtml, canonical, PRIORITY} = require('../task-operations');
 
+const contracts = require('./contracts.json');
 const origin = 'https://tasks.zuizui.io';
 const sha = 'a'.repeat(64);
 const md = [
@@ -34,10 +35,10 @@ function response({status = 200, body = '', json} = {}) {
 }
 
 test('identity reads document.user and treats login redirect as expired', async () => {
-  const html = '<script>document.user = {"Id":200000318020,"Name":"x","OrgId":200000013169,"data":{"haraId":1}};</script>';
+  const html = `<script>const other={"Id":5,"OrgId":6}; document.user = ${JSON.stringify(contracts.identity)};</script>`;
   let reply = response({body:html});
   const api = taskOperations({origin, graphql:async () => ({}), request:{get:async () => reply}});
-  assert.deepEqual(await api.identity(), {userId:'200000318020', orgId:'200000013169'});
+  assert.deepEqual(await api.identity(), {userId:'101', orgId:'303'});
   reply = response({status:302});
   assert.equal(await api.identity(), null);
 });
@@ -71,13 +72,13 @@ test('write operations send verified mutations with numeric user IDs', async () 
   }};
   const api = taskOperations({origin, graphql, request});
   assert.deepEqual(await api.createTask({parentId:'q', projectId:'p', name:'[BUG] K – x', content:md,
-    assignToId:'200000315756', priority:2}), {id:'new'});
-  assert.equal(calls[0].variables.t.assignTo_Id, 200000315756);
+    assignToId:'202', priority:2}), {id:'new'});
+  assert.equal(calls[0].variables.t.assignTo_Id, 202);
   assert.equal(calls[0].variables.t.active_Status, true);
   assert.equal(calls[0].variables.t.is_Draft, false);
   assert.doesNotMatch(calls[0].variables.t.content, /<img/);
-  assert.deepEqual(await api.setApproverUserOfTask('new', '200000318020'), {ok:true});
-  assert.match(calls[1].query, /approverId:200000318020\)/);
+  assert.deepEqual(await api.setApproverUserOfTask('new', '101'), {ok:true});
+  assert.match(calls[1].query, /approverId:101\)/);
   const file = await api.upload(Buffer.from('png'), 'step-1.png');
   await api.updateContent('new', md, [{stepIndex:1, id:file.id}]);
   assert.deepEqual(fromHtml(calls[2].variables.content).images.map(i => i.stepIndex), [1]);
@@ -148,7 +149,7 @@ test('publish reuses one upload for fallback, verifies stored attachment bytes a
     if (query.includes('updateAttachmentOfTask')) {
       mutations.push({query, variables});
       row.attachments = variables.add;
-      return {updateAttachmentOfTask:[{id:'attachment',name:variables.add[0].name}]};
+      return {updateAttachmentOfTask:contracts.updateAttachmentOfTask};
     }
     reads.push(query);
     return {getTaskById:row};

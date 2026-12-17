@@ -135,13 +135,17 @@ function taskOperations({origin, graphql, request, fetchImage = fetch}) {
     if (status >= 300 && status < 400) return null
     check(response.ok())
     const html = await response.text()
-    const at = html.indexOf('"OrgId"')
-    if (at < 0) return null
-    const start = html.lastIndexOf('{', html.lastIndexOf('"Id"', at))
-    let depth = 0, end = start
+    const marker = /\bdocument\.user\s*=\s*(?=\{)/.exec(html)
+    if (!marker) return null
+    const start = marker.index + marker[0].length
+    let depth = 0, end = start, quoted = false
     for (; end < html.length; end++) {
-      if (html[end] === '{') depth++
-      else if (html[end] === '}' && --depth === 0) break
+      const c = html[end]
+      if (quoted && c === '\\') { end++; continue }
+      if (c === '"') quoted = !quoted
+      if (quoted) continue
+      if (c === '{') depth++
+      else if (c === '}' && --depth === 0) break
     }
     const data = JSON.parse(html.slice(start, end + 1))
     return {userId:user(data.Id), orgId:user(data.OrgId)}

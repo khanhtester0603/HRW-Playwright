@@ -1,4 +1,9 @@
 {
+  "identity":{"Id":101,"Name":"Sample } user","OrgId":303,"data":{"haraId":999}},
+  "upload":[{"name":"step-1.png","file":{"name":"step-1.png","url":"https://cdn-staging-cf.hrws.cloud/mock/step-1.png","ext":"png","size":7}}],
+  "updateAttachmentOfTask":[{"id":"fixture-attachment","name":"step-1.png"}],
+  "deleteTask":true,
+  "graphqlError":{"data":null,"errors":[{"extensions":{"code":"Field"}}]},
   "project":{"id":"p","name":"Test","active_Status":false,"member_Ids":[101],"members_Count":1},
   "getTaskById":{"id":"f","project_Id":"p","parent_Id":null,"name":"Function","status":0,"active_Status":true,"is_Deleted":false,"childs":{"totalCount":3}},
   "getSubTaskById":[

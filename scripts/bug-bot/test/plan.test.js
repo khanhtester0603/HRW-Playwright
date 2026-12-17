@@ -28,7 +28,7 @@ test('plan / Lập và duyệt kế hoạch', async t => {
 })
 test('empty selection never logs in', async () => {
   let calls = 0
-  await main(['--report','x','--parent','https://tasks.zuizui.io/task/me/6ad5e2e99f15fd8dc479b174'],
+  await main(['--report','x','--parent','https://tasks.zuizui.io/task/me/sample-parent'],
     {readSelection:async()=>[],openSession:()=>calls++})
   assert.equal(calls,0)
 })
