@@ -288,4 +288,3 @@ assert.deepEqual(staging.deletedIds, ["owned"])
 - [ ] Dùng link §6.5 làm tham số, không hardcode. QC có mặt để xác minh thủ công. Kiểm tra phiên admin tạm đúng DEMO và chỉ một bug được chọn.
 - [ ] Chạy thử, đối chiếu danh tính và đích trên UI. Chỉ ghi một bug khi QC duyệt mã tương ứng. Nếu có lỗi, dừng và đối soát theo T8.
 - [ ] QC kiểm tra task vừa tạo. Phần còn lại cần chọn lại, lập plan mới và duyệt mã mới. Không chạy cleanup trên production.
-

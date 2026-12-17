@@ -361,7 +361,9 @@ chụp khi fail.
 
 Có thể tạo báo cáo cục bộ. API Task thật đang bị vô hiệu hoá cho đến khi xác minh hợp đồng API. Các lệnh cần phiên Task bên dưới chỉ dùng sau khi hoàn tất xác minh.
 
-Tạo báo cáo từ một trong hai nguồn sau. Với Platform, đặt `PLATFORM_RUN` trỏ tới thư mục chứa `results.json` và `artifacts/`.
+Đặt `HRW_STEP_SHOTS=1` khi chạy Playwright để thu ảnh cho các bước dùng `stepWithShot(page, title, fn, {role})`. Ví dụ tích hợp nằm ở `tests/production/tnb.spec.js`. Các test chỉ dùng `test.step` vẫn có thể tạo report nhưng thiếu ảnh và URL từng bước. Ảnh BOT che văn bản và media, bỏ qua trang xác thực. QC cần kiểm tra bằng chứng trước khi duyệt. Ảnh fail mặc định và trace Playwright nằm ngoài quy trình lọc này.
+
+Chạy `node --test scripts/bug-bot/test/*.test.js` để kiểm tra cục bộ với Chromium. Tạo báo cáo từ một trong hai nguồn sau. Với Platform, đặt `PLATFORM_RUN` trỏ tới thư mục chứa `results.json` và `artifacts/`.
 
 ```sh
 npm run bug:report -- --run test-results --env staging
