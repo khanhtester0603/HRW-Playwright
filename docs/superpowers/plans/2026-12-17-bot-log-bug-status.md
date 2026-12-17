@@ -74,7 +74,7 @@ Lượt `C03R21548` chạy đủ 121 test DEPL trên staging THL (93 đạt, 22 
 - J08 kiểm thêm bước tìm theo tên đầy đủ. B02 có thêm bước bấm Lưu nháp lần 2 để chứng minh có bản trùng.
 - Tên bug trên Task là chữ thường: không còn mã `&#91;…&#93;` và không lặp lại mã case.
 
-**Việc còn tồn sau đợt này:**
+**Ghi nhận trước khi sửa script (xem kết quả mới ở mục 4.2)**
 - Một số bước thiếu ảnh khi chạy cả bộ. Cần một lượt chạy cả bộ để kiểm lại sau khi đã nới thời gian chờ (commit `8a58290`).
 - Bản H11 ở file 04 chưa chụp ảnh theo bước, mà lại là bản được đưa vào report.
 - 14 mục thất bại do lỗi script (không tìm thấy phần tử, hết thời gian chờ…) cần sửa; danh sách nằm trong report của lượt `C03R21548`, ở các mục chưa log.
@@ -111,7 +111,7 @@ Mốc đối chiếu là commit `556a0bd`. Có 66/66 kiểm thử BOT đạt. Pl
 
 Dấu chọn trong R04–R10, A06, B04–B06 và C đánh dấu phạm vi triển khai cục bộ. Nghiệm thu với hệ thống thật theo dõi riêng ở D và E.
 
-- Đã sửa script cho 14 case của C03R21548 ở commit `41e93ab` gồm L03, B03, B13, C01, C02, C03, C12, C09, I11, E06, H02, I03, F13, I09. Đã điều chỉnh H09 theo BUG-08 đã rút, thêm ảnh H11 file 04. Commit `956a9ea` yêu cầu thấy CV5 ở Đã hoàn thành trước khi đánh dấu H11 và bỏ qua H04.
+- Đã sửa script cho 14 case của C03R21548 ở commit `41e93ab` gồm L03, B03, B13, C01, C03, C12, C09, I11, E06, H09, H02, I03, F13, I09. C02 dùng chung phần chọn người thực hiện với C01 và không nằm trong 14 case lỗi. Đã điều chỉnh H09 theo BUG-08 đã rút, thêm ảnh H11 file 04. Commit `956a9ea` yêu cầu thấy CV5 ở Đã hoàn thành trước khi đánh dấu H11 và bỏ qua H04.
 - `node --test scripts/bug-bot/test/*.test.js` đạt 84/84. Ba test giỏ hàng cục bộ đạt 3/3. Playwright `--list` nhận 390 test trong 35 file, trong đó DEPL có 121 test trong 9 file. Chưa xác nhận 14 case hết lỗi trên THL.
 - Chạy lại hàm lập kế hoạch với report và state cũ, giả lập danh sách task con rỗng. Cả 8 bug đều `skip` nhờ lịch sử cục bộ. H11, J08 và I04 vẫn không có ảnh. Report cũ thiếu metadata nên chưa thể suy ra tổng số bước cần ảnh.
 - B07 đã thử timeout, mất quyền và dừng tiến trình sau tạo bằng API giả. Sau khi đối soát không tạo trùng. C05 có kiểm thử Chromium cục bộ với hai phiên và retry.
@@ -119,7 +119,7 @@ Dấu chọn trong R04–R10, A06, B04–B06 và C đánh dấu phạm vi triể
 **Thứ tự tiếp tục khi mở lại phạm vi kiểm thử**
 
 1. Giữ B02 chờ. Để xem trước trên staging, đối chiếu và cấu hình `ZUIZUI_USER_ID` và `ZUIZUI_ORG_ID` ngoài Git. Hiện chưa thấy hai biến này. Dùng `--staging-default` ở mục 5.
-2. Khi được phép chạy bộ DEPL có ghi dữ liệu, chạy đủ 121 test với ảnh theo bước. Đối chiếu 14 case, H09, H11, J08, I04 và xác nhận mức độ lỗi với QC.
+2. Khi được phép chạy bộ DEPL có ghi dữ liệu, chạy đủ 121 test với ảnh theo bước. Đối chiếu 14 case (gồm H09), kiểm tra hồi quy C02 và ảnh H11, J08, I04 và xác nhận mức độ lỗi với QC.
 3. Khi có BOT riêng, kiểm tra quyền B02. Nghiệm thu B07 và D với kế hoạch QC duyệt, gồm ảnh dự phòng, trạng thái chưa rõ và phục hồi sau gián đoạn. Cleanup cần xác nhận riêng.
 4. Chỉ thực hiện E sau khi D đạt và có phép riêng. Xác minh CDN production trước khi mở tạo task có ảnh.
 
