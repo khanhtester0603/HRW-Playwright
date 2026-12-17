@@ -56,10 +56,12 @@ test('QC → dry run → approved execution → saved state → no duplicate', a
     priorityMap:{High:2},identity:async()=>({userId:'bot',orgId:'org'}),
     taskVisible:async()=>true,listMembers:async()=>['bot','dev','qc'].map(id=>({id})),
     listChildren:async id=>id==='f'?['QC','DEV'].map(name=>({id:name,parentId:'f',projectId:'p',
-      name:'['+name+'] test',assignToId:name.toLowerCase(),deleted:false})):tasks,
+      name:'['+name+'] test',assignToId:name.toLowerCase(),deleted:false,active:true,closed:false})):tasks,
     readTask:async id=>id==='f'?{id,projectId:'p',deleted:false}:tasks.find(row=>row.id===id),
     createTask:async fields=>{
-      const task={...fields,id:'task'+tasks.length,deleted:false,closed:false,creatorId:'bot'};
+      // Real readTask returns the description as canonical text (task-operations.fromHtml).
+      const task={...fields,content:require('../task-operations').canonical(fields.content),
+        id:'task'+tasks.length,deleted:false,closed:false,creatorId:'bot'};
       tasks.push(task);
       return task;
     },

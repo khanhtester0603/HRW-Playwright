@@ -9,7 +9,7 @@ const url = 'https://tasks.zuizui.io/task/project/p/f';
 const target = parseParent(url);
 const expected = {userId:'bot', orgId:'org'};
 const children = ['QC','DEV'].map(role => ({
-  id:role, name:'[' + role + '] Test', projectId:'p', parentId:'f', assignToId:role.toLowerCase(),
+  id:role, name:'[' + role + '] Test', projectId:'p', parentId:'f', assignToId:role.toLowerCase(), active:true, closed:false,
 }));
 const api = {
   identity: async () => expected,

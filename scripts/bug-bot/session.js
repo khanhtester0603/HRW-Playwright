@@ -5,6 +5,7 @@ const {parseEnv} = require('node:util');
 const {createHash, randomUUID} = require('node:crypto');
 const {accountForSite} = require('../../fixtures/role-accounts');
 const {createTaskApi} = require('./task-api');
+const {taskOperations} = require('./task-operations');
 
 function check(condition, message = 'Không xác minh được đích Task.') {
   if (!condition) throw new Error(message);
@@ -67,8 +68,7 @@ function verifyIdentity(actual, expected) {
 }
 
 async function openSession(target, options = {}) {
-  const {bindOperations} = options;
-  if (!bindOperations) createTaskApi({origin:parseParent(target.url).origin});
+  const {bindOperations = taskOperations} = options;
   const {file, site, origin, expected, orgCode} = config(target, options);
   const production = site === 'haraworks';
   const account = options.account || accountForSite(site, 'bot');
@@ -88,6 +88,8 @@ async function openSession(target, options = {}) {
         check(account.username && account.password);
         await login(page, account);
       }
+      // The Task app gets its own cookie through SSO only when the browser opens it.
+      if (options.openTaskApp !== false) await page.goto(origin + '/task/me', {waitUntil:'domcontentloaded'});
       const api = createTaskApi({origin, request:context.request}, bindOperations);
       const identity = await api.identity();
       // Only an explicit expired-session result permits a new login.
@@ -156,6 +158,8 @@ async function verifyTarget({api, page, origin, expected}, target) {
     return row;
   }
   const qc = child('[QC]');
+  // A02: children of a closed task are created closed, so the [QC] task must be open.
+  check(qc.active === true && !qc.closed, 'Task [QC] đang đóng hoặc đã hoàn thành.');
   const dev = child('[DEV]');
   check(qc.id !== dev.id && parseParent(page.url()).url === url);
   return {origin, orgId:expected.orgId, botId:expected.userId, projectId, functionId,

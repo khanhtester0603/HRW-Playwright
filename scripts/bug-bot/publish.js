@@ -1,6 +1,7 @@
 const { randomUUID, createHash } = require('node:crypto')
 const { completeChildren } = require('./session')
 const { decide } = require('./state')
+const { canonical } = require('./task-operations')
 
 function checked(result) {
   if (result?.errors?.length || result === false) throw Error('Task operation failed')
@@ -28,7 +29,7 @@ async function verify(api, entry, store, step = 'readTask') {
     const task = checked(await api.readTask(taskId))
     missingImages = images.filter(i => !task.images?.some(actual =>
       actual.stepIndex === i.stepIndex && actual.sha256 === i.sha256)).map(i => i.stepIndex)
-    const fields = {...expected, id:taskId, deleted:false, creatorId:dest.botId, approverId:dest.approverId}
+    const fields = {...expected, content:canonical(expected.content), id:taskId, deleted:false, creatorId:dest.botId, approverId:dest.approverId}
     const mismatch = Object.keys(fields).find(key => task[key] !== fields[key])
     if (!mismatch && !missingImages.length) return {...entry, status:'logged'}
     step = mismatch || 'images'
