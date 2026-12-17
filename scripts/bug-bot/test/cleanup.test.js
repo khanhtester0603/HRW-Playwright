@@ -27,11 +27,11 @@ test('cleanup / Dọn staging và hướng dẫn vận hành', async t => {
   const api = {
     readTask: async id => {
       assert.notEqual(id,'outside')
-      return {id:id === 'wrong' ? 'owned' : id, projectId:'p', deleted:false,
+      return {id:id === 'wrong' ? 'owned' : id, projectId:'p', deleted:deletedIds.includes(id),
         name:id === 'renamed' ? 'other' : '[BUG] K'+ids.indexOf(id)+' – test',
         creatorId:id === 'other' ? 'human' : 'bot', parentId:id === 'moved' ? 'else' : 'qc'}
     },
-    deleteTask:async id => deletedIds.push(id)
+    deleteTask:async id => { deletedIds.push(id); return {ok:true} }
   }
   const args = {report,parent:dest.origin+'/task/me/f',dest,lockDir:root}
   await assert.rejects(cleanup({...args,parent:'https://tasks.haraworks.vn/task/me/f',yes:true},api))
@@ -49,6 +49,12 @@ test('cleanup / Dọn staging và hướng dẫn vận hành', async t => {
     }}),{code:'ACCESS_LOST'})
     assert.deepEqual(deletedIds,[])
   }
-  await cleanup({...args,yes:true},api)
+  for (const value of [false,undefined,{ok:true}]) {
+    await assert.rejects(cleanup({...args,yes:true},{...api,deleteTask:async()=>value}))
+  }
+  await assert.rejects(cleanup({...args,yes:true},{...api,deleteTask:async()=>{
+    throw Object.assign(Error('denied'),{code:'ACCESS_LOST'})
+  }}),{code:'ACCESS_LOST'})
+  assert.deepEqual(await cleanup({...args,yes:true},api),['owned'])
   assert.deepEqual(deletedIds,['owned'])
 })

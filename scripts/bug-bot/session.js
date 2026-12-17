@@ -159,7 +159,7 @@ async function verifyTarget({api, page, origin, expected}, target) {
   }
   const qc = child('[QC]');
   // A02: children of a closed task are created closed, so the [QC] task must be open.
-  check(qc.active === true && !qc.closed, 'Task [QC] đang đóng hoặc đã hoàn thành.');
+  check(qc.active === true && qc.closed === false, 'Task [QC] đã đóng, hoàn thành hoặc chưa rõ trạng thái.');
   const dev = child('[DEV]');
   check(qc.id !== dev.id && parseParent(page.url()).url === url);
   return {origin, orgId:expected.orgId, botId:expected.userId, projectId, functionId,

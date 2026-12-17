@@ -33,6 +33,7 @@ test('session / Đăng nhập và xác minh đích', async () => {
   const botOnly = {...api,listMembers:async () => [{id:'bot'}]};
   assert.equal((await verifyTarget({...session,api:botOnly},target)).assigneeId,'dev');
   for (const override of [
+    {listChildren:async () => [{...children[0],active:true,closed:undefined},children[1]]},
     {listChildren:async () => [children[0],{...children[1],assignToId:null}]},
     {identity:async () => ({...expected,userId:'admin'})},
     {identity:async () => ({...expected,orgId:'other'})},

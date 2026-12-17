@@ -42,7 +42,14 @@ async function cleanupLocked({dir,report,dest,yes},api,check) {
         task.parentId !== dest.qcId || task.projectId !== dest.projectId ||
         !task.name.startsWith('[BUG] ' + key + ' – ')) continue
     await check()
-    if (yes === true) await api.deleteTask(taskId)
+    if (yes === true) {
+      const result = await api.deleteTask(taskId)
+      if (result?.ok !== true) throw Error('Task không xác nhận yêu cầu xoá.')
+      await check()
+      const after = await api.readTask(taskId)
+      if (after?.id !== taskId || after.deleted !== true)
+        throw Error('Chưa xác nhận được trạng thái xoá của task.')
+    }
     ids.push(taskId)
   }
   return ids
