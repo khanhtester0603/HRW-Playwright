@@ -16,13 +16,42 @@ function inline(value) {
     .replace(/^([-+]|\d+[.)])(?=\s)/, '\\$1');
 }
 
-function formatSteps(steps, images) {
+const reasonLabels = {
+  disabled: 'đã tắt chụp',
+  'closed-or-url': 'trang đã đóng hoặc URL không hợp lệ',
+  'auth-url': 'URL nhạy cảm',
+  'unsafe-element': 'phần tử có thể chứa dữ liệu nhạy cảm',
+  'auth-text': 'nội dung xác thực nhạy cảm',
+  'sensitive-text': 'nội dung nhạy cảm',
+  'url-changed': 'URL đổi trước khi chụp',
+  'url-changed-after': 'URL đổi sau khi chụp',
+  'page-changed': 'trang đã thay đổi',
+  'capture-error': 'lỗi chụp ảnh',
+  metadata: 'thiếu thông tin bước hợp lệ',
+  attachment: 'thiếu tệp ảnh hợp lệ',
+  removed: 'ảnh đã bỏ khỏi báo cáo',
+  unknown: 'chưa rõ lý do',
+};
+
+function captureReason(value) {
+  if (typeof value !== 'string') return 'unknown';
+  if (value.startsWith('error:')) return 'capture-error';
+  return Object.hasOwn(reasonLabels,value) ? value : 'unknown';
+}
+
+function formatEvidence({available, required, missing}) {
+  if (!required) return available + '/? · thiếu thông tin số bước';
+  const details = missing.map(({stepIndex,reason}) => 'bước ' + stepIndex + ' – ' + reasonLabels[reason]);
+  return [available + '/' + required, ...details].join(' · ');
+}
+
+function formatSteps(steps) {
   return steps.map(s => {
     const parts = [inline(s.stepTitle) || missing];
     if (s.role) parts.push('Vai trò ' + inline(s.role));
     if (s.url) parts.push(inline(s.url));
     if (!s.hasMetadata) parts.push('Thiếu thông tin bước');
-    if (!images.some(image => image.stepIndex === s.stepIndex)) parts.push('Thiếu ảnh');
+    if (s.missingReason) parts.push('Thiếu ảnh (' + reasonLabels[s.missingReason] + ')');
     return `${s.stepIndex}. ${parts.join(' · ')}`;
   }).join('\n') || 'Thiếu thông tin bước và ảnh. ' + missing;
 }
@@ -68,12 +97,21 @@ async function evidence(root, result, project, testId) {
     const stepIndex = steps.length + 1;
     const matches = metadata.filter(m => m.stepIndex === stepIndex && m.stepTitle === stepTitle);
     const m = matches.length === 1 ? matches[0] : null;
-    steps.push({ stepIndex, stepTitle, hasMetadata: Boolean(m), role: sanitize(m?.role || ''), url: safeUrl(m?.url || '') });
-    if (!m || m.screenshot !== `step-${m.stepIndex}.png`) continue;
+    const entry = { stepIndex, stepTitle, hasMetadata: Boolean(m), role: sanitize(m?.role || ''), url: safeUrl(m?.url || '') };
+    steps.push(entry);
+    if (!m || m.screenshotSkipped || !m.screenshot) {
+      entry.missingReason = m ? captureReason(m.screenshotSkipped) : 'metadata';
+      continue;
+    }
+    entry.missingReason = 'attachment';
+    if (m.screenshot !== `step-${m.stepIndex}.png`) continue;
     const candidates = attachments.filter(a => a.name === m.screenshot && a.contentType === 'image/png');
     if (candidates.length !== 1) continue;
     const file = await attachmentPath(root, candidates[0].path);
-    if (file) images.push({ stepIndex, path: file });
+    if (file) {
+      delete entry.missingReason;
+      images.push({ stepIndex, path: file });
+    }
   }
   return { steps, images };
 }
@@ -145,7 +183,7 @@ async function readRun(dir, env) {
         const url = inline(steps.at(-1)?.url || '') || missing;
         const expected = inline(sanitize(annotations.expected || '')) || missing;
         const data = inline(sanitize(annotations.data || '')) || missing;
-        const list = formatSteps(steps, images);
+        const list = formatSteps(steps);
         const content = ['### Mô tả lỗi', title + '\n' + error, '### URL', url,
           '### Các bước tái hiện lỗi', list, '### Kết quả mong đợi', expected,
           '### Kết quả thực tế', error, '### Data test', data].join('\n\n');
@@ -158,4 +196,4 @@ async function readRun(dir, env) {
   return [...runs.values()];
 }
 
-module.exports = { readRun, bugKey };
+module.exports = { readRun, bugKey, captureReason, formatEvidence };

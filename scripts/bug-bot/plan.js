@@ -3,6 +3,7 @@ const path = require('node:path')
 const {createHash, randomUUID} = require('node:crypto')
 const {parseArgs} = require('node:util')
 const {parseParent, openSession, logout, verifyTarget, completeChildren} = require('./session')
+const {formatEvidence} = require('./results')
 const {readSelection} = require('./report')
 const {loadHistory, decide} = require('./state')
 
@@ -91,8 +92,8 @@ async function main(argv, deps = {}) {
     } finally { await fs.rm(temp,{force:true}) }
     console.table([{test:plan.project,parent:target.url,...plan.dest,
       assignee:name(plan.dest.assigneeId),approver:name(plan.dest.approverId)}])
-    console.table(plan.items.map(({key,title,severity,images,action,matches}) => ({
-      key,title,severity,images:images.length,action,
+    console.table(plan.items.map(({key,title,severity,images,evidence,action,matches}) => ({
+      key,title,severity,images:evidence ? formatEvidence(evidence) : images.length,action,
       reason:({block:'Cần đối soát',skip:'Đã ghi hoặc đang mở',recur:'Đã đóng'})[action] || '',
       links:matches.map(m => target.origin+'/task/me/'+m.id).join(' ')
     })))

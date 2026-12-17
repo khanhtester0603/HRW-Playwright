@@ -48,15 +48,20 @@ test('dry run reads every page, saves no bytes and never mutates', async t => {
       : {items:[],nextCursor:'next'}
   }
   const args = ['--report',report,'--parent','https://tasks.zuizui.io/task/me/f']
+  const evidence = {status:'partial',available:1,required:2,missing:[{stepIndex:2,reason:'sensitive-text'}]}
+  const tables = []
+  t.mock.method(console,'table',rows => tables.push(rows))
   const deps = {
     priorityMap:{High:2},
     verifyTarget:async()=>({qcId:'qc'}),
     loadHistory:async()=>[],
-    readSelection:async()=>[{key:'E1',severity:'High',runId:'run',images:[{stepIndex:1,path:report}]}],
+    readSelection:async()=>[{key:'E1',severity:'High',runId:'run',evidence,images:[{stepIndex:1,path:report}]}],
     openSession:async()=>({api,close:async()=>{}})
   }
   const plan = await main(args,deps)
   assert.equal(plan.items[0].action,'skip')
+  assert.deepEqual(plan.items[0].evidence,evidence)
+  assert.match(tables.at(-1)[0].images,/1\/2.*bước 2.*nhạy cảm/)
   const saved = await fs.readFile(path.join(dir,'plan.json'),'utf8')
   assert.doesNotMatch(saved,/bytes|Buffer/)
   assert.equal(digest(JSON.parse(saved)),digest(plan))

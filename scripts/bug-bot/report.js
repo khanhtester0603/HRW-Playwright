@@ -3,7 +3,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { parseArgs } = require('node:util');
 const { sanitize } = require('./sanitize');
-const { readRun } = require('./results');
+const { readRun, captureReason, formatEvidence } = require('./results');
 
 const line = text => sanitize(String(text || '')).replace(/[\r\n]/g, ' ');
 const check = condition => { if (!condition) throw new Error('Report, bug-key hoặc ảnh không hợp lệ'); };
@@ -24,6 +24,19 @@ const sections = ['Mô tả lỗi','URL','Các bước tái hiện lỗi','Kết
 function sourceHeader({project,runId,startTime,stats}) {
   return ['# Báo cáo lỗi', 'Môi trường / project: ' + line(project), 'Run: ' + runId,
     'Thời gian: ' + line(startTime), 'Pass: ' + stats.passed + ' · Fail: ' + stats.failed];
+}
+
+function summarize(reasons, images) {
+  const available = images.length;
+  if (!reasons?.length) return {status:'unknown',available,required:null,missing:[]};
+  const selected = new Set(images.map(image => image.stepIndex));
+  const missing = [];
+  reasons.forEach((reason,index) => {
+    const stepIndex = index + 1;
+    if (!selected.has(stepIndex)) missing.push({stepIndex,reason:reason === null ? 'removed' : captureReason(reason)});
+  });
+  const status = !missing.length ? 'complete' : available ? 'partial' : 'missing';
+  return {status,available,required:reasons.length,missing};
 }
 
 async function writeReport(run, root = '.bug-reports') {
@@ -89,9 +102,11 @@ async function writeReport(run, root = '.bug-reports') {
       content = content.slice(0,section) + content.slice(section).replace(
         new RegExp('^' + stepIndex + '\\..*$', 'm'), step => step + '\n   ![](' + relative + ')');
     }
-    meta.bugs.push({id,key:bug.key,testId:bug.testId,images});
+    const reasons = bug.steps?.map(step => step.missingReason || null);
+    meta.bugs.push({id,key:bug.key,testId:bug.testId,images,reasons});
     additions.push(['## [ ] ' + id + ' · ' + bug.key + ' · ' + line(bug.title),
       '<!-- bug-key: ' + bug.key + ' -->','Mức độ nghiêm trọng: ' + line(bug.severity),
+      ...(reasons ? ['Ảnh: ' + formatEvidence(summarize(reasons,images))] : []),
       '',content,'','Trạng thái log: chưa log',''].join('\n'));
   }
   if (previous !== undefined && !additions.length) return file;
@@ -145,6 +160,8 @@ function parse(text, meta) {
     const severity = /^Mức độ nghiêm trọng: (.+)$/.exec(visible[++i])?.[1];
     const selected = tick !== ' ';
     check(['Critical','High','Major','Minor'].includes(severity) || (!selected && severity === '<!-- QC điền -->'));
+    const evidenceIndex = bug.reasons ? ++i : null;
+    if (evidenceIndex !== null) check(visible[evidenceIndex]?.startsWith('Ảnh: '));
     const start = ++i;
     while (i < lines.length && !visible[i].startsWith('Trạng thái log: ')) {
       check(!/^(## |<!-- bug-key:)/.test(visible[i]));
@@ -176,7 +193,8 @@ function parse(text, meta) {
       }
       return heading + '\n\n' + safe;
     }).join('\n\n');
-    blocks.push({selected,index:i,bug:{runId:meta.runId,key,title:line(title),severity,content:safeContent,images}});
+    const evidence = summarize(bug.reasons,images);
+    blocks.push({selected,index:i,evidenceIndex,bug:{evidence,runId:meta.runId,key,title:line(title),severity,content:safeContent,images}});
   }
   check(!pending.size);
   return {blocks,lines,footer};
@@ -208,7 +226,8 @@ async function syncStatus(file, entries, expectedHash) {
   const hash = value => require('node:crypto').createHash('sha256').update(value).digest('hex');
   const {text,lines,blocks} = await load(file);
   if (expectedHash !== undefined) check(hash(text) === expectedHash);
-  for (const {index,bug} of blocks) {
+  for (const {index,bug,evidenceIndex} of blocks) {
+    if (evidenceIndex !== null) lines[evidenceIndex] = 'Ảnh: ' + formatEvidence(bug.evidence);
     const entry = entries.findLast(e => e.runId === bug.runId && e.key === bug.key);
     if (entry) lines[index] = 'Trạng thái log: ' + [entry.status,entry.link,entry.time,entry.error]
       .filter(Boolean).map(line).join(' · ');

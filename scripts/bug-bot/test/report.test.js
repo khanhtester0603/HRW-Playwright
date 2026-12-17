@@ -101,3 +101,27 @@ test('report preserves concurrent edits and resumes interrupted append', async t
   assert.match(await fs.readFile(file,'utf8'),/edited[\s\S]*BUG-02/);
   assert.deepEqual(await readSelection(file),[]);
 });
+
+test('R04 / capture coverage is independent of logging and follows selected images', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),'coverage-'));
+  t.after(() => fs.rm(root,{recursive:true}));
+  const source = path.join(root,'shot.png');
+  await fs.writeFile(source,'fixture');
+  const bugs = [[null,null],[null,'auth-url'],['disabled','disabled'],['metadata','error'],[]].map((reasons,i) => ({
+    key:'E'+i, title:'Open', severity:'Major', content:content.replace('1. Click','1. Click\n2. Click'),
+    steps:reasons.map((missingReason,index) => ({stepIndex:index+1,missingReason})),
+    images:reasons.flatMap((reason,index) => reason ? [] : [{stepIndex:index+1,path:source}]),
+  }));
+  const file = await writeReport({runId:'run',project:'staging',sourceId:'a',stats:{passed:0,failed:5},bugs},root);
+  const md = (await fs.readFile(file,'utf8')).replaceAll('[ ]','[x]');
+  assert.match(md,/Ảnh: 2\/2/);
+  assert.match(md,/Ảnh: 1\/2.*nhạy cảm/);
+  assert.match(md,/Ảnh: 0\/2.*tắt chụp/);
+  await fs.writeFile(file,md);
+  const selected = await readSelection(file);
+  assert.deepEqual(selected.map(b => b.evidence.status),['complete','partial','missing','missing','unknown']);
+  assert.deepEqual(selected[1].evidence,{status:'partial',available:1,required:2,missing:[{stepIndex:2,reason:'auth-url'}]});
+  await fs.writeFile(file,md.replace('![](img/BUG-01-step-1.png)',''));
+  await syncStatus(file,[{runId:'run',key:'E0',status:'logged'}]);
+  assert.match(await fs.readFile(file,'utf8'),/Ảnh: 1\/2.*bỏ.*[\s\S]*Trạng thái log: logged/);
+});

@@ -87,3 +87,32 @@ test('results / legacy unnamed projects require explicit --env', async t => {
     assert.equal((await readRun(dir, 'production'))[0].project, 'production');
   }
 });
+
+test('C05 / final retry keeps each session, URL and capture reason with its own step', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sessions-'));
+  t.after(() => fs.rm(dir, { recursive: true }));
+  const item = spec('E2', 'failed', 'failed');
+  const [first, last] = item.tests[0].results;
+  await fs.writeFile(path.join(dir,'shot.png'), 'fixture');
+  const png = step => ({ name: 'step-' + step + '.png', contentType: 'image/png', path: 'shot.png' });
+  function metadata(stepIndex, role, screenshotSkipped, retry = 1) {
+    return { name: 'step-' + stepIndex + '.json', body: Buffer.from(JSON.stringify({
+      project:'staging', testId:'E2', retry, stepIndex, role, url:'https://example.org/' + role,
+      stepTitle:'Open', screenshotSkipped, screenshot: screenshotSkipped ? undefined : png(stepIndex).name,
+    })).toString('base64') };
+  }
+  first.attachments = [metadata(2,'old',undefined,0), png(2)];
+  last.steps = Array(6).fill({ title:'Open' });
+  last.attachments = [metadata(1,'sender'), png(1), metadata(2,'receiver','auth-text'),
+    metadata(3,'receiver','disabled'), metadata(4,'sender','error: secret-value'),
+    metadata(5,'sender'), metadata(6,'old',undefined,0), png(6)];
+  await fs.writeFile(path.join(dir,'results.json'), JSON.stringify({ suites:[{ specs:[item] }] }));
+  const [run] = await readRun(dir);
+  const [bug] = run.bugs;
+  assert.deepEqual(bug.images.map(i => i.stepIndex), [1]);
+  assert.match(bug.content,/1\. Open · Vai trò sender · https:\/\/example.org\/sender/);
+  assert.match(bug.content,/2\. Open · Vai trò receiver · https:\/\/example.org\/receiver · Thiếu ảnh.*nhạy cảm/);
+  assert.doesNotMatch(JSON.stringify(run), /secret-value|\/old/);
+  assert.deepEqual(bug.steps.map(s => s.missingReason),
+    [undefined,'auth-text','disabled','capture-error','attachment','metadata']);
+});
