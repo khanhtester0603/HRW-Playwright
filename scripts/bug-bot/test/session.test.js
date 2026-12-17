@@ -30,7 +30,10 @@ test('session / Đăng nhập và xác minh đích', async () => {
     origin:target.origin, orgId:'org', botId:'bot', projectId:'p', functionId:'f',
     qcId:'QC', devId:'DEV', assigneeId:'dev', approverId:'qc',
   });
+  const botOnly = {...api,listMembers:async () => [{id:'bot'}]};
+  assert.equal((await verifyTarget({...session,api:botOnly},target)).assigneeId,'dev');
   for (const override of [
+    {listChildren:async () => [children[0],{...children[1],assignToId:null}]},
     {identity:async () => ({...expected,userId:'admin'})},
     {identity:async () => ({...expected,orgId:'other'})},
     {readTask:async () => ({id:'f',projectId:'wrong'})},

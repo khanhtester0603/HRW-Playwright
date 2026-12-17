@@ -33,7 +33,7 @@
 
 ## Giai đoạn 1 — Kiểm chứng API staging
 
-- [ ] Dùng project Test 3 và task function giả có [DEV]/[QC] theo §6.5. Ghi vào `docs/superpowers/specs/2026-12-17-bot-log-bug-api.md` tên operation, biến và field trả về đã ẩn dữ liệu. Không lưu HAR thô.
+- [x] Dùng project Test 3 và task function giả có [DEV]/[QC] theo §6.5. Ghi vào `docs/superpowers/specs/2026-12-17-bot-log-bug-api.md` tên operation, biến và field trả về đã ẩn dữ liệu. Không lưu HAR thô.
 - [ ] Đối chiếu UI và BFF cho danh tính, org, membership, parent, project, assignTo, approverEntity, tác giả, phân trang, trạng thái đóng và xoá. Ghi rõ điều kiện kết thúc phân trang.
 - [ ] Trên task thử được phép, kiểm tra bốn mức priority, ngày kế hoạch, khả năng idempotency, định dạng content, upload nội tuyến và file đính kèm, giới hạn và cách đọc lại. Chưa có xác nhận ghi thì chỉ quan sát thao tác QC. Đánh dấu từng mục §8 đã xác minh hoặc chặn tích hợp tương ứng.
 - [ ] Chuyển kết quả thành mẫu giả trong `scripts/bug-bot/test/contracts.json`. Kiểm tra không có bí mật trước khi commit riêng tài liệu và mẫu.
@@ -296,3 +296,4 @@ assert.deepEqual(staging.deletedIds, ["owned"])
 - T5–T10 đã kiểm tra luồng chọn hai bug, dry-run, duyệt, ghi và chạy lại bằng API giả. Chưa có adapter thật cho API Task. Không dùng thông tin đăng nhập mặc định thay cho BOT.
 - QC cung cấp link Test 3 có bộ lọc. Chỉ dùng origin và path khi xác minh để tránh bỏ sót bug đã đóng. Đã bổ sung test hồi quy.
 - Thử đăng nhập chỉ đọc bằng ZUIZUI_AITEST dừng tại trang yêu cầu đổi mật khẩu. Không đổi mật khẩu, không tạo phiên BOT hoặc ghi Task. Xem [các thao tác còn cần kiểm chứng](../specs/2026-12-17-bot-log-bug-api.md).
+- QC cho phép ZUIZUI mặc định kiểm chứng chỉ đọc. Đã xác minh ba query project, getTaskById và getSubTaskById trên Test 3. Đã thêm mẫu giả và test. Còn chờ nguồn danh tính phiên, trạng thái đóng và các thao tác ghi.

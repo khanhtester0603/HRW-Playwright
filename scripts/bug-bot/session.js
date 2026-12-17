@@ -142,15 +142,17 @@ async function verifyTarget({api, page, origin, expected}, target) {
   const projectId = task.projectId;
   check(task.id === functionId && !task.deleted && projectId && (!linked || linked === projectId));
   const members = await api.listMembers(projectId);
-  const member = id => check(typeof id === 'string' && id.trim() && members.filter(m => m.id === id).length === 1);
-  member(expected.userId);
+  const ids = members.map(m => m.id);
+  check(ids.every(id => typeof id === 'string' && id.trim()) && new Set(ids).size === ids.length);
+  check(ids.includes(expected.userId));
   const children = await completeChildren(api, functionId);
   function child(prefix) {
     const matches = children.filter(c => !c.deleted && c.name.startsWith(prefix));
     check(matches.length === 1);
     const [row] = matches;
     check(row.id && row.id !== functionId && row.parentId === functionId && row.projectId === projectId);
-    member(row.assignToId);
+    // Test 3 has a DEV assignee outside member_Ids. Membership is mandatory for the BOT.
+    check(typeof row.assignToId === 'string' && row.assignToId.trim());
     return row;
   }
   const qc = child('[QC]');

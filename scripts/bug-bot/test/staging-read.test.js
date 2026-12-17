@@ -1,0 +1,21 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {stagingReads} = require('../staging-read');
+const data = require('./contracts.json');
+const origin = 'https://tasks.zuizui.io';
+test('Test 3 read contract: full list, numeric user ids, no assumed closed status', async () => {
+  const queries = [];
+  const api = stagingReads({origin,graphql: async q => { queries.push(q); return data; }});
+  assert.deepEqual(await api.listMembers('p'),[{id:'101'}]);
+  const children = await api.listChildren('f');
+  assert.equal(children.length,3);
+  assert.equal(children[2].approverId,"101");
+  assert.equal(children[1].assignToId,'202');
+  assert.equal(children[1].closed,undefined);
+  assert.ok(queries.some(q=>q.includes('is_get_all:true')));
+  assert.ok(queries.every(q=>q.startsWith('query{')));
+  await assert.rejects(api.readTask('x") { id }'));
+  assert.throws(()=>stagingReads({origin:'https://tasks.haraworks.vn'}));
+  const partial = stagingReads({origin,graphql:async()=>({...data,getSubTaskById:[]})});
+  await assert.rejects(partial.listChildren('f'));
+});
