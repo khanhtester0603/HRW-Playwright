@@ -58,6 +58,16 @@ function confirmed(r, what) {
   return b.data;
 }
 
+// Hợp đồng DELETE checklist/delete (giả định, chưa đối chiếu body thật trên THL): chỉ HTTP 200 với JSON object
+// có dấu hiệu thành công rõ ràng (`data === true`, `success === true` hoặc `isSuccess === true`) và không có cờ lỗi.
+// `false`, HTML, body rỗng, `{message:"error"}` hay object không có dấu hiệu thành công đều là lỗi/không xác định.
+function deleteSucceeded(r) {
+  const b = r.status === 200 ? r.body : undefined;
+  if (!b || typeof b !== 'object' || Array.isArray(b) || 'raw' in b) return false;
+  if (b.error || b.errors || b.success === false || b.isSuccess === false || b.data === false) return false;
+  return b.data === true || b.success === true || b.isSuccess === true;
+}
+
 function list(r, what) {
   const data = confirmed(r, what);
   if (!Array.isArray(data)) throw new Error(`Dừng: ${what} không trả danh sách (${r.status} ${JSON.stringify(r.body).slice(0, 120)})`);
@@ -112,10 +122,10 @@ function deployApi(request) {
       }
       const reason = program.status === 0 ? '' : `&reason=${encodeURIComponent(DELETE_REASON)}`;
       const d = await json(await request.delete(`${API}/checklist/delete?id=${encodeURIComponent(id)}${reason}`), 'checklist/delete');
-      const b = d.body;
-      if (!d.ok || (b && typeof b === 'object' && (b.error || b.errors || b.success === false || b.isSuccess === false))) {
-        throw new Error(`Dừng: checklist/delete ${id} lỗi (${d.status} ${JSON.stringify(b).slice(0, 120)})`);
+      if (!deleteSucceeded(d)) {
+        throw new Error(`Dừng: checklist/delete ${id} lỗi hoặc không xác định (${d.status} ${JSON.stringify(d.body).slice(0, 120)})`);
       }
+      // Đọc lại chỉ là bước thứ hai: null sau một DELETE không rõ kết quả vẫn bị từ chối ở trên.
       if (await exists(id)) throw new Error(`Dừng: checklist/delete ${id} trả ${d.status} nhưng chương trình vẫn còn`);
       return { ...d, confirmed: true };
     },
@@ -247,4 +257,4 @@ function scenario(kind, name, ctx) {
   }
 }
 
-module.exports = { deployApi, isRunName, runNamePattern, vnDay, item, round, scenario, stdItems, stdOffsets, TASKS, QUICK, FILE, PARENT };
+module.exports = { deployApi, deleteSucceeded, isRunName, runNamePattern, vnDay, item, round, scenario, stdItems, stdOffsets, TASKS, QUICK, FILE, PARENT };

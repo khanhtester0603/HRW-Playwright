@@ -7,7 +7,8 @@ const { cleanStatePrograms, sweepRun, cleanOldRuns } = require('../../../fixture
 
 // API giả: danh sách theo tên (server lọc lỏng), getbyid có thể trả tên khác danh sách (đổi tên sau truy vấn).
 // `fail(method, url)` trả phản hồi thay thế (ví dụ 503) cho một request; `keep` là các id xoá "thành công" mà vẫn còn.
-function fakeServer({ listed = [], current = {}, fail = () => null, keep = [] } = {}) {
+// `deleteReply`: server vẫn xoá thật (đọc lại trả null) nhưng DELETE trả phản hồi này.
+function fakeServer({ listed = [], current = {}, fail = () => null, keep = [], deleteReply } = {}) {
   const deleted = [];
   const response = (status, body) => ({ status: () => status, ok: () => status >= 200 && status < 300,
     text: async () => typeof body === 'string' ? body : JSON.stringify(body) });
@@ -30,7 +31,7 @@ function fakeServer({ listed = [], current = {}, fail = () => null, keep = [] } 
       const replaced = fail('DELETE', url);
       if (replaced) return response(...replaced);
       deleted.push(id);
-      return response(200, { data: true });
+      return response(...(deleteReply || [200, { data: true }]));
     },
   };
   return { api: deployApi(request), deleted };
@@ -125,7 +126,7 @@ test('DEPL cleanup / xoá lỗi hoặc chưa xác nhận thì ném, chỉ ghi cl
     (m === 'DELETE' && /id=a\b/.test(url) && [503, { message: 'error' }]) ||
     (m === 'GET' && /getbyid\?id=c$/.test(url) && ++confirmRead === 2 && [503, { message: 'error' }]) ||
     (m === 'DELETE' && /id=d\b/.test(url) && [200, { isSuccess: false, data: null }]) });
-  await assert.rejects(api.remove('a', { run: 'QA1' }), /checklist\/delete a lỗi \(503/);
+  await assert.rejects(api.remove('a', { run: 'QA1' }), /checklist\/delete a lỗi hoặc không xác định \(503/);
   await assert.rejects(api.remove('b', { run: 'QA1' }), /vẫn còn/);
   await assert.rejects(api.remove('c', { run: 'QA1' }), /getbyid c trả phản hồi lỗi/);
   await assert.rejects(api.remove('d', { run: 'QA1' }), /checklist\/delete d lỗi/);
@@ -172,4 +173,35 @@ test('DEPL cleanup / quét sót và dọn lượt cũ dừng khi phản hồi l�
   await sweepRun({ api: sweep.api, run: 'QA1', addProgram: e => swept.push(e) });
   assert.deepEqual(sweep.deleted, ['a']);
   assert.deepEqual(swept.map(m => [m.id, m.cleaned]), [['a', true]]);
+});
+
+test('DEPL cleanup / DELETE lỗi hoặc không xác định bị từ chối dù đọc lại trả null', async () => {
+  const listed = [{ id: 'a', name: 'AITEST DEPL QA1 B02' }];
+  for (const reply of [[200, false], [200, '<html><body>Đăng nhập</body></html>'], [200, { message: 'error' }],
+    [200, ''], [204, ''], [200, {}], [200, { data: null }], [200, { data: 'ok' }], [200, []], [200, 'null'],
+    [200, { data: true, error: 'x' }], [200, { success: true, isSuccess: false }], [500, { data: true }], [302, { data: true }]]) {
+    const label = JSON.stringify(reply);
+    const server = fakeServer({ listed, deleteReply: reply });
+    assert.equal(await server.api.exists('a'), true, label);
+    await assert.rejects(server.api.remove('a', { run: 'QA1' }), /checklist\/delete a lỗi hoặc không xác định/, label);
+    // Server đã xoá thật: đọc lại trả null, nhưng kết quả DELETE không rõ nên không được xác nhận.
+    assert.equal(await server.api.exists('a'), false, label);
+    const marks = [];
+    const { failed } = await cleanStatePrograms({ api: fakeServer({ listed, deleteReply: reply }).api,
+      programs: [{ id: 'a', name: 'AITEST DEPL QA1 B02' }], run: 'QA1', addProgram: e => marks.push(e) });
+    assert.deepEqual(failed, ['a'], label);
+    assert.deepEqual(marks, [{ id: 'a', cleaned: false }], label);
+    await assert.rejects(sweepRun({ api: fakeServer({ listed, deleteReply: reply }).api, run: 'QA1', addProgram: e => marks.push(e) }), /Dừng/, label);
+    assert.equal(marks.length, 1, label);
+  }
+  for (const reply of [[200, { data: true }], [200, { success: true }], [200, { isSuccess: true, data: null }]]) {
+    const label = JSON.stringify(reply);
+    const server = fakeServer({ listed, deleteReply: reply });
+    const r = await server.api.remove('a', { run: 'QA1' });
+    assert.equal(r.confirmed, true, label);
+    assert.deepEqual(server.deleted, ['a'], label);
+    // Thành công theo hợp đồng nhưng đọc lại vẫn còn: không xác nhận.
+    const kept = fakeServer({ listed, deleteReply: reply, keep: ['a'] });
+    await assert.rejects(kept.api.remove('a', { run: 'QA1' }), /vẫn còn/, label);
+  }
 });
