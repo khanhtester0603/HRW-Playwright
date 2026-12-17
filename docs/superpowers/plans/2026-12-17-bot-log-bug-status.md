@@ -77,7 +77,7 @@ Lượt `C03R21548` chạy đủ 121 test DEPL trên staging THL (93 đạt, 22 
 **Việc còn tồn sau đợt này:**
 - Một số bước thiếu ảnh khi chạy cả bộ. Cần một lượt chạy cả bộ để kiểm lại sau khi đã nới thời gian chờ (commit `8a58290`).
 - Bản H11 ở file 04 chưa chụp ảnh theo bước, mà lại là bản được đưa vào report.
-- 14 test thất bại do lỗi script (B01, B03, B13, C01, C03, C06, C09, C12, D07, I11, E06, H09, G04, G10, I03, I09, A04 và một số khác) cần sửa.
+- 14 mục thất bại do lỗi script (không tìm thấy phần tử, hết thời gian chờ…) cần sửa; danh sách nằm trong report của lượt `C03R21548`, ở các mục chưa log.
 - Kết quả mong đợi của H09 sai theo bug report (BUG-08 đã rút lại), cần sửa test case.
 
 ## 4. Kế hoạch triển khai tiếp theo
