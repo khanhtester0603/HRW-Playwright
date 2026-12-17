@@ -7,3 +7,4 @@ test-results/
 .env.haraworks.local
 
 .DS_Store
+.bug-reports/
