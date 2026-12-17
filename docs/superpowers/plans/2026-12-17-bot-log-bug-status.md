@@ -86,6 +86,7 @@ Lần thử này xác nhận đường ghi qua API và file đính kèm. Cần k
 - [x] C01 — Che dữ liệu nhạy cảm có chọn lọc để giữ lại chữ cần đối chiếu. Bỏ ảnh nếu không thể bảo đảm an toàn. *Giữ chữ và giá trị ô nhập thường (tên task); che ảnh/video, ô email/tel/password, phần tử riêng tư và chữ/giá trị giống email, số điện thoại, dãy số ≥ 9 chữ số. Đã kiểm trên trang Task staging.*
 - [ ] C02 — Bổ sung annotation `case`, `expected`, `severity` và `data` cho test ưu tiên.
 - [ ] C03 — Mở rộng `stepWithShot` theo thứ tự đề xuất DEPL, LND, ANNOUNCEMENT, SHIFT, rà lại TNB rồi đến các module khác.
+  - 17/12 DEPL: chép bộ test DEPL từ worktree hermit (chưa commit ở đâu) sang nhánh này. `verdict` làm test thất bại khi case bị đánh Fail và gắn annotation từ `fixtures/depl/depl-bugs.js` (8 case E16, H11, G09, B12, B02, J08, E07, I04). Đã chạy thật B02 trên staging, lượt C03B021447: chụp 4 bước, tái hiện được nháp trùng, report bug-bot đủ mục; 2 nháp AITEST đã dọn. Còn lại: bọc stepWithShot cho 7 case kia.
 - [x] C04 — Chuẩn hoá mô tả, URL, bước tái hiện, kết quả mong đợi, kết quả thực tế và dữ liệu test. *Thêm mục "Mức độ nghiêm trọng" trước Data test; ảnh trong mô tả cao tối đa 480px; bảng chạy thử hiện tên người thực hiện/duyệt.*
 - [ ] C05 — Kiểm tra đa tài khoản, nhiều phiên, retry và bước thiếu bằng chứng.
 
