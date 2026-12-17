@@ -1,4 +1,5 @@
 const { test, expect } = require('../../../fixtures/announcement-test');
+const { priority, stepWithShot } = require('./priority');
 const F = require('../../../fixtures/announcement-flow');
 const D = require('../../../fixtures/announcement-data');
 
@@ -215,18 +216,24 @@ test('ANN-A07 Form tạo loại: chọn đơn vị rồi "Thêm vòng duyệt", 
   expect(rec.writes.filter(w => F.WRITE_PATHS.type.test(w.url)), 'Hủy không gửi request tạo loại').toHaveLength(0);
 });
 
-test('ANN-A08 Giới hạn "Đối tượng tạo thông báo" của T1', F.caseDetails(TAG, { issue: 'ANN-A08 — Q13 — T1 xuất hiện cho D1 và NHAN ngoài đối tượng tạo đã cấu hình' }), async ({ as }) => {
+test('ANN-A08 Giới hạn "Đối tượng tạo thông báo" của T1', priority(F.caseDetails(TAG, { issue: 'ANN-A08 — Q13 — T1 xuất hiện cho D1 và NHAN ngoài đối tượng tạo đã cấu hình' }), {
+  case: 'ANN-A08', severity: 'High',
+  expected: 'Chỉ TAO trong năm vai trò được thấy T1. API tìm loại không trả T1 cho D1, NHAN, D2 hoặc NGOAI.',
+  data: 'HRW_QC, T1 cho ADMIN và TAO tạo thông báo.',
+}), async ({ as }) => {
   const expectations = { tao: true, d1: false, nhan: false, d2: false, ngoai: false };
   as.requireAccounts(...Object.keys(expectations));
   const rows = [];
   for (const [role, shouldSee] of Object.entries(expectations)) {
     const { page } = await as(role);
-    const api = await typeSearchApi(page);
-    const ui = await typeOptionsInCreateForm(page);
-    rows.push({
-      role, shouldSee, access: ui.access, hasIssuer: ui.types !== null,
-      ui: Boolean(ui.types?.includes(TYPES.T1.name)), api: api.names.includes(TYPES.T1.name),
-    });
+    await stepWithShot(page, `${role.toUpperCase()} kiểm tra T1 qua API và form tạo`, async () => {
+      const api = await typeSearchApi(page);
+      const ui = await typeOptionsInCreateForm(page);
+      rows.push({
+        role, shouldSee, access: ui.access, hasIssuer: ui.types !== null,
+        ui: Boolean(ui.types?.includes(TYPES.T1.name)), api: api.names.includes(TYPES.T1.name),
+      });
+    }, { role: role.toUpperCase() });
     await page.context().close();
   }
   const summary = rows.map(r => `${r.role}: menu QLTB=${r.access}, HRW_QC=${r.hasIssuer}, UI thấy T1=${r.ui}, API search thấy T1=${r.api}`).join('; ');
@@ -282,27 +289,33 @@ test('ANN-A10 Loại tạm: Ngưng thì biến mất khỏi form tạo, bật l�
   F.track({ kind: 'type', caseId: 'A10', id: tempTypeId, name: tempName, status: 'Ngưng hoạt động' });
 });
 
-test('ANN-A11 Loại không cho thêm người nhận/CC (T2)', F.caseDetails(TAG, { issue: 'ANN-A11 — T2 cho thêm người nhận dù đã tắt quyền thêm' }), async ({ as }) => {
+test('ANN-A11 Loại không cho thêm người nhận/CC (T2)', priority(F.caseDetails(TAG, { issue: 'ANN-A11 — T2 cho thêm người nhận dù đã tắt quyền thêm' }), {
+  case: 'ANN-A11', severity: 'High',
+  expected: 'Không thêm được NGOAI vào Gửi đến hoặc CC.',
+  data: 'ADMIN, T2 tắt quyền thêm người nhận và CC, người nhận mặc định DP-AITEST-1.',
+}), async ({ as }) => {
   const { page } = await as('admin');
-  await A.openCreateForm(page);
-  const form = await A.chooseIssuerAndType(page, { issuer: ISSUER.name, type: TYPES.T2.name });
-  await expect(form.to.badge('DP-AITEST-1')).toBeVisible();
-  const star = await form.to.defaultBadges.count();
-  const removable = await form.to.removeBadge('DP-AITEST-1').isVisible().catch(() => false);
-  const ccVisible = await form.field('CC').isVisible();
-  // Thử thêm NGOAI vào Gửi đến (không lưu, rời trang sau đó).
-  const added = await A.pickTarget(form.to, PEOPLE.ngoai.code, PEOPLE.ngoai.code)
-    .then(async () => form.to.badge(PEOPLE.ngoai.name).isVisible())
-    .catch(() => false);
-  // Tài liệu cho phép "khóa hoặc ẩn": CC ẩn thì coi như không thêm được; hiện thì thử thêm NGOAI.
-  const addedCc = ccVisible
-    ? await A.pickTarget(form.cc, PEOPLE.ngoai.code, PEOPLE.ngoai.code).then(async () => form.cc.badge(PEOPLE.ngoai.name).isVisible()).catch(() => false)
-    : false;
-  F.cxn(star === 1 && !removable, `Badge DP-AITEST-1: ★=${star}, có nút ×=${removable}; CC hiển thị=${ccVisible}`);
-  if (added) F.note('Bug', 'Loại T2 tắt "Cho phép người viết thêm" nhưng form tạo vẫn thêm được NGOAI vào Gửi đến');
-  if (addedCc) F.note('Bug', 'Loại T2 tắt "Cho phép người viết thêm CC" nhưng form tạo vẫn thêm được NGOAI vào CC');
-  expect.soft(added, 'Không thêm được đối tượng mới vào Gửi đến của T2').toBe(false);
-  expect(addedCc, 'Không thêm được NGOAI vào CC của T2 (khóa hoặc ẩn)').toBe(false);
+  await stepWithShot(page, 'Chọn T2 và thử thêm NGOAI vào Gửi đến và CC', async () => {
+    await A.openCreateForm(page);
+    const form = await A.chooseIssuerAndType(page, { issuer: ISSUER.name, type: TYPES.T2.name });
+    await expect(form.to.badge('DP-AITEST-1')).toBeVisible();
+    const star = await form.to.defaultBadges.count();
+    const removable = await form.to.removeBadge('DP-AITEST-1').isVisible().catch(() => false);
+    const ccVisible = await form.field('CC').isVisible();
+    // Thử thêm NGOAI vào Gửi đến (không lưu, rời trang sau đó).
+    const added = await A.pickTarget(form.to, PEOPLE.ngoai.code, PEOPLE.ngoai.code)
+      .then(async () => form.to.badge(PEOPLE.ngoai.name).isVisible())
+      .catch(() => false);
+    // Tài liệu cho phép "khóa hoặc ẩn": CC ẩn thì coi như không thêm được; hiện thì thử thêm NGOAI.
+    const addedCc = ccVisible
+      ? await A.pickTarget(form.cc, PEOPLE.ngoai.code, PEOPLE.ngoai.code).then(async () => form.cc.badge(PEOPLE.ngoai.name).isVisible()).catch(() => false)
+      : false;
+    F.cxn(star === 1 && !removable, `Badge DP-AITEST-1: ★=${star}, có nút ×=${removable}; CC hiển thị=${ccVisible}`);
+    if (added) F.note('Bug', 'Loại T2 tắt "Cho phép người viết thêm" nhưng form tạo vẫn thêm được NGOAI vào Gửi đến');
+    if (addedCc) F.note('Bug', 'Loại T2 tắt "Cho phép người viết thêm CC" nhưng form tạo vẫn thêm được NGOAI vào CC');
+    expect.soft(added, 'Không thêm được đối tượng mới vào Gửi đến của T2').toBe(false);
+    expect(addedCc, 'Không thêm được NGOAI vào CC của T2 (khóa hoặc ẩn)').toBe(false);
+  }, { role: 'ADMIN' });
 });
 
 test('ANN-A12 Loại cho thêm người nhận/CC (T1): thêm NGOAI và D2B, lưu nháp', TAG, async ({ as }) => {
@@ -332,29 +345,41 @@ test('ANN-A12 Loại cho thêm người nhận/CC (T1): thêm NGOAI và D2B, lư
 });
 
 // Lỗi đã biết (13/12/2026): API trả isTypeUsed=false dù T1 đã có thông báo dùng → ca đỏ có chủ đích, giữ assert đúng kỳ vọng.
-test('ANN-A13 Sửa loại đã được dùng (isTypeUsed)', F.caseDetails(TAG, {
+test('ANN-A13 Sửa loại đã được dùng (isTypeUsed)', priority(F.caseDetails(TAG, {
   issue: 'Q15 — API chi tiết loại trả isTypeUsed=false dù loại T1 đã được dùng (các trường không bị khóa khi sửa)',
   cxn: 'Q15 — Các trường được sửa trên loại đã dùng',
+}), {
+  case: 'ANN-A13', severity: 'Major',
+  expected: 'API chi tiết loại trả isTypeUsed=true cho T1 đã có thông báo.',
+  data: 'ADMIN mở trang sửa loại T1 đã được sử dụng.',
 }), async ({ as }) => {
   const { page } = await as('admin');
-  const form = await A.openTypeEdit(page, TYPES.T1.id);
-  const detail = await typeDetail(page, TYPES.T1.id);
-  const locked = {
-    name: await form.name.isDisabled(),
-    issuer: !(await form.issuer.trigger.count()) || await form.root.locator('.ui-select-wrapper.disabled, .ui-select.disabled').count() > 0,
-    addRound: await form.rounds.add.evaluate(e => e.classList.contains('isDisabled')),
-    status: await form.status.inactive.isDisabled(),
-  };
-  F.note('Quan sát', `API isTypeUsed=${detail?.isTypeUsed}, isNameChange=${detail?.isNameChange}; khóa: ${JSON.stringify(locked)} (Q15: trường nào được sửa)`);
-  expect(detail, 'API chi tiết loại trả dữ liệu').toBeTruthy();
-  // T1 đã có thông báo dùng nó (mọi lượt chạy ANN đều tạo TB loại T1).
-  expect(detail.isTypeUsed, 'T1 đã được dùng → isTypeUsed=true').toBe(true);
+  await stepWithShot(page, 'Đối chiếu trang sửa T1 và cờ isTypeUsed của API', async () => {
+    const form = await A.openTypeEdit(page, TYPES.T1.id);
+    const detail = await typeDetail(page, TYPES.T1.id);
+    const locked = {
+      name: await form.name.isDisabled(),
+      issuer: !(await form.issuer.trigger.count()) || await form.root.locator('.ui-select-wrapper.disabled, .ui-select.disabled').count() > 0,
+      addRound: await form.rounds.add.evaluate(e => e.classList.contains('isDisabled')),
+      status: await form.status.inactive.isDisabled(),
+    };
+    F.note('Quan sát', `API isTypeUsed=${detail?.isTypeUsed}, isNameChange=${detail?.isNameChange}; khóa: ${JSON.stringify(locked)} (Q15: trường nào được sửa)`);
+    expect(detail, 'API chi tiết loại trả dữ liệu').toBeTruthy();
+    // T1 đã có thông báo dùng nó (mọi lượt chạy ANN đều tạo TB loại T1).
+    expect(detail.isTypeUsed, 'T1 đã được dùng → isTypeUsed=true').toBe(true);
+  }, { role: 'ADMIN' });
 });
 
-test('ANN-A14 Chính tả ghi chú "Vị trí công việc duyệt" ở trang sửa', F.caseDetails(TAG, { issue: 'ANN-A14 — Ghi chú vị trí công việc duyệt viết sai chính tả' }), async ({ as }) => {
+test('ANN-A14 Chính tả ghi chú "Vị trí công việc duyệt" ở trang sửa', priority(F.caseDetails(TAG, { issue: 'ANN-A14 — Ghi chú vị trí công việc duyệt viết sai chính tả' }), {
+  case: 'ANN-A14', severity: 'Minor',
+  expected: 'Ghi chú duyệt dùng đúng cụm “vị trí công việc”.',
+  data: 'ADMIN mở trang sửa loại T1.',
+}), async ({ as }) => {
   const { page } = await as('admin');
-  const form = await A.openTypeEdit(page, TYPES.T1.id);
-  const text = await form.approvalNote.innerText();
-  if (text.includes('trị trí')) F.note('Bug', `Ghi chú trang sửa viết "trị trí": "${text}"`);
-  expect(text, 'Ghi chú dùng đúng chữ "vị trí"').not.toContain('trị trí');
+  await stepWithShot(page, 'Đọc ghi chú vị trí công việc duyệt trên trang sửa T1', async () => {
+    const form = await A.openTypeEdit(page, TYPES.T1.id);
+    const text = await form.approvalNote.innerText();
+    if (text.includes('trị trí')) F.note('Bug', `Ghi chú trang sửa viết "trị trí": "${text}"`);
+    expect(text, 'Ghi chú dùng đúng chữ "vị trí"').not.toContain('trị trí');
+  }, { role: 'ADMIN' });
 });

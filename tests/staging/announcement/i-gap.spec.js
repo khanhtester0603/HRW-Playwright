@@ -1,4 +1,5 @@
 const { test, expect } = require('../../../fixtures/announcement-test');
+const { priority, stepWithShot } = require('./priority');
 const F = require('../../../fixtures/announcement-flow');
 const D = require('../../../fixtures/announcement-data');
 const X = require('../../../environments/staging/pages/ANNOUNCEMENT/announcement-extra');
@@ -78,24 +79,33 @@ test('ANN-I03 Quản lý: Đã đọc + Chưa đọc = Tất cả (API danh sác
   F.cxn(read.total + unread.total === all.total, `Đã đọc + Chưa đọc = ${read.total + unread.total}, Tất cả = ${all.total}`);
 });
 
-test('ANN-I04 Quản lý: nút Tạo thông báo và bộ lọc Trạng thái mặc định trống', TAG_RO, async ({ as }) => {
+test('ANN-I04 Quản lý: nút Tạo thông báo và bộ lọc Trạng thái mặc định trống', priority(TAG_RO, {
+  case: 'ANN-I04', severity: 'Major',
+  expected: 'Bộ lọc Trạng thái chưa chọn giá trị. Nút Tạo thông báo mở đúng form và không phát sinh yêu cầu ghi.',
+  data: 'ADMIN, trang Quản lý thông báo, bộ lọc mặc định.',
+}), async ({ as }) => {
   const { page } = await as('admin');
   const guard = await F.withAllWritesBlocked(page, async () => {
-    await A.gotoManagerList(page);
-    const list = A.listPage(page);
-    await expect(list.chips, 'Không có chip bộ lọc mặc định').toHaveCount(0);
-    await A.openFilter(page);
-    const filter = A.filterPanel(page);
-    for (const field of Object.values(filter.fields)) await expect(field).toBeVisible();
-    await expect(filter.status.value).toHaveText('Chọn trạng thái');
-    await expect(filter.status.selected).toHaveCount(0);
-    const statuses = (await X.filterOptions(page, 'Trạng thái').allInnerTexts()).map(t => t.trim());
-    F.note('Quan sát', `Lựa chọn Trạng thái (quản lý): ${statuses.join(', ')}`);
-    for (const s of ['Nháp', 'Chờ duyệt', 'Đã từ chối', 'Đã thu hồi']) expect(statuses, `Có trạng thái ${s}`).toContain(s);
-    await expect(list.createLink).toHaveAttribute('href', '/announcements/manager/create');
-    await list.createLink.click();
-    await expect(page).toHaveURL(url => url.pathname === '/announcements/manager/create');
-    await expect(A.createForm(page).requestApproval).toBeVisible({ timeout: 20_000 });
+    await stepWithShot(page, 'Kiểm tra các lựa chọn và giá trị mặc định của bộ lọc Trạng thái', async () => {
+      await A.gotoManagerList(page);
+      const list = A.listPage(page);
+      await expect(list.chips, 'Không có chip bộ lọc mặc định').toHaveCount(0);
+      await A.openFilter(page);
+      const filter = A.filterPanel(page);
+      for (const field of Object.values(filter.fields)) await expect(field).toBeVisible();
+      await expect(filter.status.value).toHaveText('Chọn trạng thái');
+      await expect(filter.status.selected).toHaveCount(0);
+      const statuses = (await X.filterOptions(page, 'Trạng thái').allInnerTexts()).map(t => t.trim());
+      F.note('Quan sát', `Lựa chọn Trạng thái (quản lý): ${statuses.join(', ')}`);
+      for (const s of ['Nháp', 'Chờ duyệt', 'Đã từ chối', 'Đã thu hồi']) expect(statuses, `Có trạng thái ${s}`).toContain(s);
+    }, { role: 'ADMIN' });
+    await stepWithShot(page, 'Mở form Tạo thông báo từ trang quản lý', async () => {
+      const list = A.listPage(page);
+      await expect(list.createLink).toHaveAttribute('href', '/announcements/manager/create');
+      await list.createLink.click();
+      await expect(page).toHaveURL(url => url.pathname === '/announcements/manager/create');
+      await expect(A.createForm(page).requestApproval).toBeVisible({ timeout: 20_000 });
+    }, { role: 'ADMIN' });
   });
   expect(guard.blocked, 'Ca chỉ đọc không gửi request ghi nào (đã chặn ở trình duyệt)').toEqual([]);
 });

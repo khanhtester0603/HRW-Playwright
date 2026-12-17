@@ -1,6 +1,7 @@
 const { writeFileSync, mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { test, expect } = require('../../../fixtures/announcement-test');
+const { priority, stepWithShot } = require('./priority');
 const F = require('../../../fixtures/announcement-flow');
 const D = require('../../../fixtures/announcement-data');
 
@@ -48,18 +49,24 @@ async function cleanupDraft(page, id) {
   F.note('Quan sát', `Dọn nháp ${id}: ${ok ? 'đã xóa' : 'không xóa được'}`);
 }
 
-test('ANN-B01 Form tạo hiển thị đủ trường và mặc định', F.caseDetails(TAG, { issue: 'ANN-B01 — Mặc định thời hạn hết hiệu lực sai' }), async ({ as }) => {
+test('ANN-B01 Form tạo hiển thị đủ trường và mặc định', priority(F.caseDetails(TAG, { issue: 'ANN-B01 — Mặc định thời hạn hết hiệu lực sai' }), {
+  case: 'ANN-B01', severity: 'Major',
+  expected: 'Form tạo mặc định chọn “Chưa xác định thời hạn” cho thời điểm hết hiệu lực.',
+  data: 'ADMIN mở form tạo mới, chưa chọn loại.',
+}), async ({ as }) => {
   const { page } = await as('admin');
-  const form = await A.openCreateForm(page);
-  for (const button of [form.cancel, form.preview, form.saveDraft, form.requestApproval]) await expect(button).toBeVisible();
-  await expect(form.roundsHint).toBeVisible();
-  await expect(form.time.startOnApprove).toBeChecked();
-  await expect(form.comment.show).toBeChecked();
-  await expect(form.remind.toggle).not.toHaveClass(/checked|active|is-checked/);
-  const endUnlimited = await form.time.endUnlimited.isChecked();
-  const endCustom = await form.time.endCustom.isChecked();
-  if (!endUnlimited) F.note('Bug', `Hết hạn mặc định không phải "Chưa xác định thời hạn" (đang chọn ${endCustom ? '"Vui lòng chọn"' : 'không có'}); Lưu nháp sẽ báo "Vui lòng chọn thời hạn hết hiệu lực"`);
-  expect.soft(endUnlimited, 'Hết hạn mặc định = Chưa xác định thời hạn').toBe(true);
+  await stepWithShot(page, 'Kiểm tra thời hạn mặc định của thông báo mới', async () => {
+    const form = await A.openCreateForm(page);
+    for (const button of [form.cancel, form.preview, form.saveDraft, form.requestApproval]) await expect(button).toBeVisible();
+    await expect(form.roundsHint).toBeVisible();
+    await expect(form.time.startOnApprove).toBeChecked();
+    await expect(form.comment.show).toBeChecked();
+    await expect(form.remind.toggle).not.toHaveClass(/checked|active|is-checked/);
+    const endUnlimited = await form.time.endUnlimited.isChecked();
+    const endCustom = await form.time.endCustom.isChecked();
+    if (!endUnlimited) F.note('Bug', `Hết hạn mặc định không phải "Chưa xác định thời hạn" (đang chọn ${endCustom ? '"Vui lòng chọn"' : 'không có'}); Lưu nháp sẽ báo "Vui lòng chọn thời hạn hết hiệu lực"`);
+    expect.soft(endUnlimited, 'Hết hạn mặc định = Chưa xác định thời hạn').toBe(true);
+  }, { role: 'ADMIN' });
 });
 
 test('ANN-B02 Chọn loại tự điền Gửi đến, CC, vòng duyệt', TAG, async ({ as }) => {
@@ -422,14 +429,20 @@ test('ANN-B20 Người ngoài không tạo được với loại AITEST', TAG, a
   expect(apiNames.filter(t => t.startsWith('AITEST'))).toEqual([]);
 });
 
-test('ANN-B21 Nhắc tự động: mô tả và lưu cờ', F.caseDetails(TAG, { issue: 'ANN-B21 — Mô tả nhắc tự động viết sai chính tả' }), async ({ as }) => {
+test('ANN-B21 Nhắc tự động: mô tả và lưu cờ', priority(F.caseDetails(TAG, { issue: 'ANN-B21 — Mô tả nhắc tự động viết sai chính tả' }), {
+  case: 'ANN-B21', severity: 'Minor',
+  expected: 'Mô tả dùng chữ “đến” và bản nháp lưu autoRemind=true.',
+  data: 'ADMIN bật nhắc tự động trên bản nháp AITEST B21.',
+}), async ({ as }) => {
   const { page } = await as('admin');
   let description = '';
   const { id } = await F.createAnnouncement(page, {
     caseId: 'B21', action: 'Lưu nháp',
     prepare: async form => {
-      description = (await form.remind.root.innerText()).replace(/\s+/g, ' ');
-      await form.remind.toggle.click();
+      await stepWithShot(page, 'Đọc mô tả và bật nhắc tự động', async () => {
+        description = (await form.remind.root.innerText()).replace(/\s+/g, ' ');
+        await form.remind.toggle.click();
+      }, { role: 'ADMIN' });
     },
   });
   try {
@@ -443,15 +456,21 @@ test('ANN-B21 Nhắc tự động: mô tả và lưu cờ', F.caseDetails(TAG, {
   }
 });
 
-test('ANN-B22 Tùy chỉnh bình luận khi tạo', F.caseDetails(TAG, { issue: 'ANN-B22 — Không chọn được tùy chọn ẩn bình luận' }), async ({ as }) => {
+test('ANN-B22 Tùy chỉnh bình luận khi tạo', priority(F.caseDetails(TAG, { issue: 'ANN-B22 — Không chọn được tùy chọn ẩn bình luận' }), {
+  case: 'ANN-B22', severity: 'Major',
+  expected: 'Chọn được “Không hiển thị” và bản nháp lưu isComment=false.',
+  data: 'ADMIN, bản nháp AITEST B22 loại T1, không giới hạn thời hạn.',
+}), async ({ as }) => {
   const { page } = await as('admin');
-  const form = await openT1Form(page);
-  // Bấm nhãn rồi bấm thẳng vào nút radio "Không hiển thị".
-  await form.comment.root.getByText('Không hiển thị', { exact: true }).click();
-  if (!await form.comment.hide.isChecked()) await form.comment.hide.click({ force: true }).catch(() => {});
-  const selected = await form.comment.hide.isChecked();
-  if (!selected) F.note('Bug', 'Form tạo: bấm "Không hiển thị" (nhãn, nút radio) không đổi lựa chọn, vẫn là "Hiển thị bình luận, reaction"');
-  expect(selected, 'Chọn được "Không hiển thị"').toBe(true);
+  await stepWithShot(page, 'Chọn Không hiển thị bình luận trên form T1', async () => {
+    const form = await openT1Form(page);
+    // Bấm nhãn rồi bấm thẳng vào nút radio "Không hiển thị".
+    await form.comment.root.getByText('Không hiển thị', { exact: true }).click();
+    if (!await form.comment.hide.isChecked()) await form.comment.hide.click({ force: true }).catch(() => {});
+    const selected = await form.comment.hide.isChecked();
+    if (!selected) F.note('Bug', 'Form tạo: bấm "Không hiển thị" (nhãn, nút radio) không đổi lựa chọn, vẫn là "Hiển thị bình luận, reaction"');
+    expect(selected, 'Chọn được "Không hiển thị"').toBe(true);
+  }, { role: 'ADMIN' });
   await A.fillTitleAndContent(page, { title: D.title('B22'), content: D.content() });
   await A.chooseNoEndDate(page);
   const response = await A.submitCreateForm(page, 'Lưu nháp');

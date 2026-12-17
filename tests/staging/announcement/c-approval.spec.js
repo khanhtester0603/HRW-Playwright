@@ -1,4 +1,5 @@
 const { test, expect } = require('../../../fixtures/announcement-test');
+const { priority, stepWithShot } = require('./priority');
 const F = require('../../../fixtures/announcement-flow');
 const D = require('../../../fixtures/announcement-data');
 
@@ -74,13 +75,19 @@ test.describe('Luồng T1 ADMIN tạo → D1 → D2', () => {
   });
 
   // Bước duyệt nằm ở C01; C02 chỉ còn kiểm tab Đã xử lý của D1 (bug đã biết: HTTP 403).
-  test('ANN-C02 D1 duyệt vòng 1', F.caseDetails(TAG, { issue: 'ANN-C02 — Tab Đã xử lý của D1 trả HTTP 403' }), async ({ as }) => {
+  test('ANN-C02 D1 duyệt vòng 1', priority(F.caseDetails(TAG, { issue: 'ANN-C02 — Tab Đã xử lý của D1 trả HTTP 403' }), {
+    case: 'ANN-C02', severity: 'Major',
+    expected: 'Danh sách Đã xử lý của D1 trả về thông báo vừa duyệt vòng 1.',
+    data: 'Thông báo AITEST loại T1 từ ANN-C01, D1 đã duyệt vòng 1.',
+  }), async ({ as }) => {
     const { id } = flow();
     test.skip(!id || !F.readState().flowT1Round1, 'C01 không tạo/duyệt được vòng 1');
     const { page } = await as('d1');
-    const doneList = await F.apiList(page, done);
-    if (doneList.status !== 200) F.note('Bug', `D1 mở tab "Đã xử lý": API manager/approve/done trả HTTP ${doneList.status} (danh sách không tải)`);
-    expect(doneList.items.some(i => i.id === id), `Có ở tab Đã xử lý của D1 (HTTP ${doneList.status})`).toBe(true);
+    await stepWithShot(page, 'Kiểm tra API Đã xử lý sau khi duyệt vòng 1', async () => {
+      const doneList = await F.apiList(page, done);
+      if (doneList.status !== 200) F.note('Bug', `D1 mở tab "Đã xử lý": API manager/approve/done trả HTTP ${doneList.status} (danh sách không tải)`);
+      expect(doneList.items.some(i => i.id === id), `Có ở tab Đã xử lý của D1 (HTTP ${doneList.status})`).toBe(true);
+    }, { role: 'D1' });
   });
 
   test('ANN-C03 Vòng 2 chỉ hiện sau khi vòng 1 duyệt', TAG, async ({ as }) => {
