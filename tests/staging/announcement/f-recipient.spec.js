@@ -1,5 +1,6 @@
 const { writeFileSync, mkdirSync } = require('node:fs');
 const { test, expect } = require('../../../fixtures/announcement-test');
+const { priority, stepWithShot } = require('./priority');
 const F = require('../../../fixtures/announcement-flow');
 const D = require('../../../fixtures/announcement-data');
 
@@ -145,7 +146,11 @@ test('ANN-F06 Tìm kiếm theo tiêu đề / mã', TAG, async ({ as }) => {
   F.note('Quan sát', `Chữ thường: ${lower.items.some(i => i.id === id)}; tìm "AITEST noi dung" (không dấu, theo nội dung): ${noAccent.items.some(i => i.id === id)}`);
 });
 
-test('ANN-F07 Bộ lọc 5 trường', F.caseDetails(TAG, { issue: 'ANN-F07 — Đặt lại bộ lọc không khôi phục trạng thái mặc định' }), async ({ as }) => {
+test('ANN-F07 Bộ lọc 5 trường', priority(F.caseDetails(TAG, { issue: 'ANN-F07 — Đặt lại bộ lọc không khôi phục trạng thái mặc định' }), {
+  case: 'ANN-F07', severity: 'Major',
+  expected: 'Lọc theo đơn vị và loại T1 chỉ trả thông báo phù hợp. Đặt lại khôi phục Trạng thái mặc định.',
+  data: 'NHAN, thông báo AITEST F02 đã duyệt, đơn vị HRW_QC và loại T1.',
+}), async ({ as }) => {
   as.requireAccounts('nhan');
   await F.ensureApproved(as, 'unreadF', { caseId: 'F02' });
   const { page } = await as('nhan');
@@ -181,14 +186,18 @@ test('ANN-F07 Bộ lọc 5 trường', F.caseDetails(TAG, { issue: 'ANN-F07 — 
   expect(items.length).toBeGreaterThan(0);
   expect(items.every(i => i.fromDepartmentId === ISSUER.id && (!typeChosen || i.typeId === TYPES.T1.id))).toBe(true);
   await expect(A.listPage(page).chips.first()).toBeVisible();
-  await A.openFilter(page).catch(() => {});
-  const reloaded = page.waitForResponse(r => /\/im_api\/announcements\/list\//.test(r.url()) && r.request().method() === 'POST', { timeout: 10_000 }).catch(() => null);
-  await panel.reset.click();
-  await reloaded;
-  const afterReset = (await panel.status.value.innerText().catch(() => '')).replace(/\s+/g, ' ');
-  F.note('Quan sát', `Trạng thái mặc định: "${defaultStatus}", sau Đặt lại: "${afterReset}"`);
-  if (afterReset !== defaultStatus) F.note('Bug', `"Đặt lại bộ lọc" đưa Trạng thái về "${afterReset}" thay vì mặc định "${defaultStatus}"`);
-  expect(afterReset).toBe(defaultStatus);
+  await stepWithShot(page, 'Mở lại bộ lọc sau khi áp dụng', async () => {
+    await A.openFilter(page).catch(() => {});
+  }, { role: 'NHAN' });
+  await stepWithShot(page, 'Đặt lại bộ lọc và so sánh Trạng thái với mặc định', async () => {
+    const reloaded = page.waitForResponse(r => /\/im_api\/announcements\/list\//.test(r.url()) && r.request().method() === 'POST', { timeout: 10_000 }).catch(() => null);
+    await panel.reset.click();
+    await reloaded;
+    const afterReset = (await panel.status.value.innerText().catch(() => '')).replace(/\s+/g, ' ');
+    F.note('Quan sát', `Trạng thái mặc định: "${defaultStatus}", sau Đặt lại: "${afterReset}"`);
+    if (afterReset !== defaultStatus) F.note('Bug', `"Đặt lại bộ lọc" đưa Trạng thái về "${afterReset}" thay vì mặc định "${defaultStatus}"`);
+    expect(afterReset).toBe(defaultStatus);
+  }, { role: 'NHAN' });
 });
 
 test('ANN-F08 Bộ lọc Trạng thái khi đổi dropdown tab', F.caseDetails(TAG, { cxn: 'Q12 — Đặt lại trạng thái khi đổi tab' }), async ({ as }) => {
