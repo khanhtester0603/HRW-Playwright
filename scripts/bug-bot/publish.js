@@ -12,7 +12,16 @@ function identified(entry, id) {
   return {...entry, status:'created', taskId:id, link:entry.dest.origin + '/task/me/' + id}
 }
 
-async function verify(api, entry, step = 'readTask') {
+async function stopOnAccessLoss(error, store, entry, step) {
+  if (error?.code !== 'ACCESS_LOST') return
+  const recovery = entry.taskId
+    ? {status:'needs_review', step, missingImages:entry.images.map(i => i.stepIndex)}
+    : {status:'unknown'}
+  await store?.save({...entry, ...recovery, updatedAt:Date.now()})
+  throw error
+}
+
+async function verify(api, entry, store, step = 'readTask') {
   const {taskId, expected, dest, images} = entry
   let missingImages = images.map(i => i.stepIndex)
   try {
@@ -23,13 +32,13 @@ async function verify(api, entry, step = 'readTask') {
     const mismatch = Object.keys(fields).find(key => task[key] !== fields[key])
     if (!mismatch && !missingImages.length) return {...entry, status:'logged'}
     step = mismatch || 'images'
-  } catch { /* Preserve the known ID without exposing upstream errors. */ }
+  } catch (error) { await stopOnAccessLoss(error, store, entry, step) }
   return {...entry, status:'needs_review', step, missingImages}
 }
 
 // Recovery is read-only, even when the original request timed out.
-async function reconcile(api, entry) {
-  if (entry.status === 'created') return verify(api, entry)
+async function reconcile(api, entry, store) {
+  if (entry.status === 'created') return verify(api, entry, store)
   if (!['creating','unknown'].includes(entry.status)) return entry
   try {
     const {dest, snapshot, expected, operationId} = entry
@@ -37,15 +46,16 @@ async function reconcile(api, entry) {
     const candidates = children.filter(t => !snapshot.includes(t.id) && t.deleted === false &&
       t.name === expected.name && t.parentId === dest.qcId && t.projectId === dest.projectId &&
       t.creatorId === dest.botId && (t.operationId == null || t.operationId === operationId))
-    if (candidates.length === 1) return verify(api, identified(entry, candidates[0].id))
-  } catch { /* Incomplete reads cannot establish identity. */ }
+    if (candidates.length === 1) return verify(api, identified(entry, candidates[0].id), store)
+  } catch (error) { await stopOnAccessLoss(error, store, entry) }
   return {...entry, status:'unknown'}
 }
 
 async function assign(api, {taskId, dest}) {
   try {
     checked(await api.setApproverUserOfTask(taskId, dest.approverId))
-  } catch {
+  } catch (error) {
+    if (error?.code === 'ACCESS_LOST') throw error
     const task = checked(await api.readTask(taskId))
     if (task.id !== taskId || task.approverId === undefined) throw Error('Unconfirmed approver')
     if (task.approverId !== dest.approverId)
@@ -63,7 +73,8 @@ async function addImages(api, id, content, images) {
       const next = [...inline, {stepIndex, id:file.id}]
       checked(await api.updateContent(id, content, next))
       inline.push(next.at(-1))
-    } catch {
+    } catch (error) {
+      if (error?.code === 'ACCESS_LOST') throw error
       checked(await api.attach(id, bytes, name))
     }
   }
@@ -93,8 +104,9 @@ async function publishOne(api, item, store) {
   try {
     const result = checked(await api.createTask(expected, pending.operationId))
     created = identified(pending, result.id)
-  } catch {
-    return save(await reconcile(api, pending))
+  } catch (error) {
+    await stopOnAccessLoss(error, store, pending)
+    return save(await reconcile(api, pending, store))
   }
   await save(created)
   let step = 'approver'
@@ -103,8 +115,8 @@ async function publishOne(api, item, store) {
     step = 'images'
     await addImages(api, created.taskId, content, images)
     step = 'readTask'
-  } catch { /* Read back even after an ambiguous write. */ }
-  return save(await verify(api, created, step))
+  } catch (error) { await stopOnAccessLoss(error, store, created, step) }
+  return save(await verify(api, created, store, step))
 }
 
 module.exports = { publishOne, reconcile }

@@ -110,3 +110,26 @@ test('recurrence excludes preexisting IDs and rejects stale approval', async () 
   api.listChildren = () => [{...task,id:'other'},task]
   assert.equal((await reconcile(api,saves[0])).status,'unknown')
 })
+
+for (const operation of ['createTask','setApproverUserOfTask','upload','updateContent','attach','readTask','listChildren']) {
+  test('access lost during ' + operation + ' stops all further API activity', async () => {
+    const {api,store,saves} = setup()
+    const denied = Object.assign(Error('secret'), {code:'ACCESS_LOST'})
+    if (operation === 'attach') api.upload = () => { throw Error() }
+    if (operation === 'listChildren') api.createTask = () => { throw Error() }
+    const calls = []
+    for (const [name,fn] of Object.entries({...api,attach() {}})) {
+      if (typeof fn !== 'function') continue
+      api[name] = (...args) => {
+        calls.push(name)
+        if (name === operation && calls.length > 1) throw denied
+        return fn(...args)
+      }
+    }
+    await assert.rejects(publishOne(api,{...item,images:[image]},store), {code:'ACCESS_LOST'})
+    assert.equal(calls.at(-1),operation)
+    assert.equal(calls.slice(1).filter(name => name === operation).length,1)
+    assert.equal(saves.at(-1).status,['createTask','listChildren'].includes(operation) ? 'unknown' : 'needs_review')
+    assert.doesNotMatch(JSON.stringify(saves),/secret/)
+  })
+}
