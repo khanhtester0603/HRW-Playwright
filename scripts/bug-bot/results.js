@@ -8,6 +8,25 @@ const hash = value => createHash('sha256').update(JSON.stringify(value)).digest(
 const missing = '<!-- QC điền -->';
 const failed = status => ['failed', 'timedOut'].includes(status);
 
+// Keep each untrusted field on one line, outside the report's Markdown grammar.
+function inline(value) {
+  return value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim()
+    .replace(/[&<>#\[\]`~*\\|]/g, c => `&#${c.charCodeAt(0)};`)
+    .replace(/^Trạng thái log:/, 'Trạng thái log&#58;')
+    .replace(/^([-+]|\d+[.)])(?=\s)/, '\\$1');
+}
+
+function formatSteps(steps, images) {
+  return steps.map(s => {
+    const parts = [inline(s.stepTitle) || missing];
+    if (s.role) parts.push('Vai trò ' + inline(s.role));
+    if (s.url) parts.push(inline(s.url));
+    if (!s.hasMetadata) parts.push('Thiếu thông tin bước');
+    if (!images.some(image => image.stepIndex === s.stepIndex)) parts.push('Thiếu ảnh');
+    return `${s.stepIndex}. ${parts.join(' · ')}`;
+  }).join('\n') || 'Thiếu thông tin bước và ảnh. ' + missing;
+}
+
 function bugKey(specPath, fullTitle, code = '') {
   if (/[\r\n]/.test(code)) throw new Error('Mã case không hợp lệ');
   const key = code.trim().toUpperCase();
@@ -49,7 +68,7 @@ async function evidence(root, result, project, testId) {
     const stepIndex = steps.length + 1;
     const matches = metadata.filter(m => m.stepIndex === stepIndex && m.stepTitle === stepTitle);
     const m = matches.length === 1 ? matches[0] : null;
-    steps.push({ stepIndex, stepTitle, role: sanitize(m?.role || ''), url: safeUrl(m?.url || '') });
+    steps.push({ stepIndex, stepTitle, hasMetadata: Boolean(m), role: sanitize(m?.role || ''), url: safeUrl(m?.url || '') });
     if (!m || m.screenshot !== `step-${m.stepIndex}.png`) continue;
     const candidates = attachments.filter(a => a.name === m.screenshot && a.contentType === 'image/png');
     if (candidates.length !== 1) continue;
@@ -80,7 +99,7 @@ async function readRun(dir, env) {
       });
       const run = runs.get(project);
       const result = test.results.at(-1);
-      const title = sanitize(spec.title);
+      const title = inline(sanitize(spec.title)) || missing;
       if (!result || ['skipped', 'interrupted'].includes(result.status)) {
         run.stats[result?.status || 'skipped']++;
       } else if (test.expectedStatus === 'failed') {
@@ -97,15 +116,15 @@ async function readRun(dir, env) {
         const file = path.resolve(report.config?.rootDir || repo, spec.file);
         const key = bugKey(file, fullTitle, annotations.case);
         const { steps, images } = await evidence(root, result, project, spec.id);
-        const error = sanitize(result.error?.message || result.errors?.[0]?.message || '').slice(0, 1200) || missing;
-        const url = steps.at(-1)?.url || missing;
-        const expected = sanitize(annotations.expected || '') || missing;
-        const data = sanitize(annotations.data || '') || missing;
-        const list = steps.map(s => `${s.stepIndex}. ${s.stepTitle}`).join('\n') || missing;
+        const error = inline(sanitize(result.error?.message || result.errors?.[0]?.message || '').slice(0, 1200)) || missing;
+        const url = inline(steps.at(-1)?.url || '') || missing;
+        const expected = inline(sanitize(annotations.expected || '')) || missing;
+        const data = inline(sanitize(annotations.data || '')) || missing;
+        const list = formatSteps(steps, images);
         const content = ['### Mô tả lỗi', title + '\n' + error, '### URL', url,
           '### Các bước tái hiện lỗi', list, '### Kết quả mong đợi', expected,
           '### Kết quả thực tế', error, '### Data test', data].join('\n\n');
-        run.bugs.push({ key, testId: spec.id, title, severity: sanitize(annotations.severity || '') || missing,
+        run.bugs.push({ key, testId: spec.id, title, severity: ['Critical', 'High', 'Major', 'Minor'].includes(annotations.severity) ? annotations.severity : missing,
           content, expected, data, error, url, steps, images });
       }
     }
