@@ -1,4 +1,6 @@
-const { checklist } = require('../../../fixtures/checklist');
+const { stepWithShot } = require('../../../fixtures/platform-test');
+const role = process.env.LND_ROLE || 'default';
+const { checklist, bugAnnotations } = require('../../../fixtures/checklist');
 const { test, expect } = require('../../../fixtures/lnd-test');
 const { LND_BASE_URL } = require('../../../fixtures/lnd-data');
 const { main, gotoLnd, expectStillInLnd } = require('../../../environments/staging/pages/LND/lnd-pages');
@@ -85,40 +87,47 @@ const PAGES = [
 
 test.describe('LnD smoke chỉ đọc', () => {
   for (const item of PAGES) {
-    test(`${item.id} ${item.path}`, { tag: ['@lnd', '@lnd-smoke'], annotation: checklist(
+    test(`${item.id} ${item.path}`, { tag: ['@lnd', '@lnd-smoke'], annotation: [...checklist(
       `Mở ${item.path} và chờ tải xong`,
       'Kiểm tra URL đúng, không bị chuyển về trang đăng nhập/lỗi',
       'Kiểm tra text, cột và nút mong đợi',
       'Không có response HTTP 5xx',
-    ) }, async ({ page }) => {
+    ), ...bugAnnotations({
+      case: 'LND-' + item.id, severity: 'Major', data: item.path,
+      expected: 'Đúng đường dẫn ' + (item.expectedPath || item.path) + ', không có HTTP 5xx. Hiển thị ' +
+        [item.texts, item.columns, item.buttons, item.textboxes, item.table ? ['bảng'] : []].flat().filter(Boolean).join(', '),
+    })] }, async ({ page }) => {
       const serverErrors = [];
       page.on('response', response => {
         if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`);
       });
 
-      await gotoLnd(page, item.path);
-      await expectStillInLnd(page);
-      const expected = new URL(item.expectedPath || item.path, LND_BASE_URL);
-      await expect(page).toHaveURL(url => url.pathname === expected.pathname
-        && [...expected.searchParams].every(([key, value]) => url.searchParams.get(key) === value), { timeout: 20_000 });
+      await stepWithShot(page, 'Mở và kiểm tra URL ' + item.path, async () => {
+        await gotoLnd(page, item.path);
+        await expectStillInLnd(page);
+        const expected = new URL(item.expectedPath || item.path, LND_BASE_URL);
+        await expect(page).toHaveURL(url => url.pathname === expected.pathname
+          && [...expected.searchParams].every(([key, value]) => url.searchParams.get(key) === value), { timeout: 20_000 });
+      }, { role });
+      await stepWithShot(page, 'Kiểm tra nội dung trang và phản hồi HTTP', async () => {
+        const content = main(page);
+        for (const text of item.texts || []) {
+          await expect(content.getByText(text).first(), `Thấy "${text}"`).toBeVisible({ timeout: 20_000 });
+        }
+        for (const column of item.columns || []) {
+          await expect(page.getByRole('columnheader', { name: column, exact: true }).first(), `Có cột "${column}"`)
+            .toBeVisible({ timeout: 20_000 });
+        }
+        for (const name of item.buttons || []) {
+          await expect(page.getByRole('button', { name, exact: true }).first(), `Có nút "${name}"`).toBeVisible({ timeout: 20_000 });
+        }
+        for (const name of item.textboxes || []) {
+          await expect(page.getByRole('textbox', { name }).first(), `Có ô tìm kiếm ${name}`).toBeVisible({ timeout: 20_000 });
+        }
+        if (item.table) await expect(content.getByRole('table').first()).toBeVisible({ timeout: 20_000 });
 
-      const content = main(page);
-      for (const text of item.texts || []) {
-        await expect(content.getByText(text).first(), `Thấy "${text}"`).toBeVisible({ timeout: 20_000 });
-      }
-      for (const column of item.columns || []) {
-        await expect(page.getByRole('columnheader', { name: column, exact: true }).first(), `Có cột "${column}"`)
-          .toBeVisible({ timeout: 20_000 });
-      }
-      for (const name of item.buttons || []) {
-        await expect(page.getByRole('button', { name, exact: true }).first(), `Có nút "${name}"`).toBeVisible({ timeout: 20_000 });
-      }
-      for (const name of item.textboxes || []) {
-        await expect(page.getByRole('textbox', { name }).first(), `Có ô tìm kiếm ${name}`).toBeVisible({ timeout: 20_000 });
-      }
-      if (item.table) await expect(content.getByRole('table').first()).toBeVisible({ timeout: 20_000 });
-
-      expect.soft(serverErrors, 'Không có response HTTP 5xx').toEqual([]);
+        expect.soft(serverErrors, 'Không có response HTTP 5xx').toEqual([]);
+      }, { role });
     });
   }
 
@@ -134,17 +143,20 @@ test.describe('LnD smoke chỉ đọc', () => {
     { group: 'Thiết lập', link: 'Cấu hình chung', path: '/lnd/system/setting' },
   ];
 
-  test('SM-09 Menu trái đủ nhóm và đi đúng URL', { tag: ['@lnd', '@lnd-smoke'], annotation: checklist(
+  test('SM-09 Menu trái đủ nhóm và đi đúng URL', { tag: ['@lnd', '@lnd-smoke'], annotation: [...checklist(
     'Mở /lnd/dashboard và kiểm tra đủ 8 nhóm menu',
     'Bấm một mục mỗi nhóm và kiểm tra URL',
-  ) }, async ({ page }) => {
+  ), ...bugAnnotations({
+    case: 'LND-SM-09', severity: 'Major', data: '/lnd/dashboard',
+    expected: 'Có đủ 8 nhóm menu, mỗi liên kết mở đúng trang tương ứng.',
+  })] }, async ({ page }) => {
     await gotoLnd(page, '/lnd/dashboard');
     const nav = page.getByRole('list').filter({ has: page.getByText('Quản lý đào tạo', { exact: true }) }).first();
     for (const { group } of MENU) {
       await expect(nav.getByText(group, { exact: false }).first(), `Có nhóm menu "${group}"`).toBeAttached();
     }
     for (const { group, link, path } of MENU) {
-      await test.step(`${group} → ${link}`, async () => {
+      await stepWithShot(page, `${group} → ${link}`, async () => {
         await nav.hover();
         const target = nav.getByRole('link', { name: link, exact: true });
         if (!await target.isVisible()) {
@@ -153,7 +165,7 @@ test.describe('LnD smoke chỉ đọc', () => {
         await target.click();
         await expect(page).toHaveURL(url => url.origin === LND_BASE_URL && url.pathname === path, { timeout: 20_000 });
         await main(page).waitFor();
-      });
+      }, { role });
     }
   });
 });

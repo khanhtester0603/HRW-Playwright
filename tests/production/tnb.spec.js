@@ -1,4 +1,4 @@
-const { checklist } = require('../../fixtures/checklist');
+const { checklist, bugAnnotations } = require('../../fixtures/checklist');
 const { randomUUID } = require('node:crypto');
 const { test, expect, openTestSession, stepWithShot } = require('../../fixtures/platform-test');
 const { loginToHaraworks } = require('../../environments/production/pages/login-page');
@@ -9,7 +9,7 @@ const { InternalMailPage } = require('../../environments/production/pages/intern
 const receiverRole = 'store_manager';
 const receiverCode = 'AUTO000340';
 
-test(`TNB · Admin gửi thư nội bộ và ${receiverCode} nhận được`, { tag: '@tnb', annotation: checklist(
+test(`TNB · Admin gửi thư nội bộ và ${receiverCode} nhận được`, { tag: '@tnb', annotation: [...checklist(
   "Mở HaraWorks và xác nhận chuyển hướng đến /account/org",
   "Nhập mã tổ chức và bấm Tiếp tục",
   "Chờ form tại /account/login",
@@ -20,7 +20,10 @@ test(`TNB · Admin gửi thư nội bộ và ${receiverCode} nhận được`, {
   "Kiểm tra thư có trong mục Đã Gửi của admin",
   "Đăng nhập bằng tài khoản người nhận trong phiên riêng",
   "Mở hộp thư đến và đối chiếu nội dung",
-) }, async ({ page, browser }) => {
+), ...bugAnnotations({
+  case: 'TNB-SEND-RECEIVE', severity: 'Major', data: 'admin → ' + receiverRole,
+  expected: 'Thư có trong Đã gửi của admin và Hộp thư đến của đúng người nhận, tiêu đề và nội dung trùng khớp.',
+})] }, async ({ page, browser }) => {
   test.setTimeout(150_000);
   const receiver = accountForRole(receiverRole);
   expect(receiver.username?.toUpperCase(), `Role ${receiverRole} phải trỏ đến ${receiverCode}.`).toBe(receiverCode);
