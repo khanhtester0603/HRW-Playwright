@@ -1,0 +1,66 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const path = require('node:path')
+const os = require('node:os')
+const {buildPlan, digest, validatePlan, main} = require('../plan')
+
+test('plan / Lập và duyệt kế hoạch', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(),'plan-'))
+  t.after(() => fs.rm(dir,{recursive:true}))
+  const image = path.join(dir,'shot.png')
+  const dest = {functionId:'f',assigneeId:'a',approverId:'b'}
+  const selection = [{key:'E1',runId:'run',images:[{stepIndex:1,path:image}]}]
+  await fs.writeFile(image,'a')
+  const plan = await buildPlan(selection,dest,1)
+  const code = digest(plan)
+  assert.equal(plan.expiresAt-plan.createdAt,1800000)
+  validatePlan(plan,await buildPlan(selection,dest,2),code,2)
+  await fs.writeFile(image,'b')
+  const changed = await buildPlan(selection,dest,2)
+  assert.throws(() => validatePlan(plan,changed,code,2))
+  for (const key in dest) assert.throws(() => validatePlan(plan,{...plan,dest:{...dest,[key]:'x'}},code,2))
+  assert.throws(() => validatePlan(plan,{...plan,reportHash:'x'},code,2))
+  assert.throws(() => validatePlan(plan,plan,'x',2))
+  assert.throws(() => validatePlan(plan,plan,code,plan.expiresAt))
+  assert.equal(digest({a:{c:2,b:1}}),digest({a:{b:1,c:2}}))
+  assert.notEqual(digest([1,2]),digest([2,1]))
+})
+test('empty selection never logs in', async () => {
+  let calls = 0
+  await main(['--report','x','--parent','https://tasks.zuizui.io/task/me/6ad5e2e99f15fd8dc479b174'],
+    {readSelection:async()=>[],openSession:()=>calls++})
+  assert.equal(calls,0)
+})
+
+test('dry run reads every page, saves no bytes and never mutates', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(),'dry-'))
+  t.after(() => fs.rm(dir,{recursive:true}))
+  const report = path.join(dir,'report.md')
+  await fs.writeFile(report,'report')
+  await fs.writeFile(path.join(dir,'manifest.json'),JSON.stringify({project:'staging'}))
+  let writes = 0
+  const api = {
+    listMembers: async()=>[],
+    createTask: async()=>writes++,
+    listChildren:async (_,cursor) => cursor
+      ? {items:[{name:'[BUG] E1 – duplicate',id:'id',closed:false}],nextCursor:null}
+      : {items:[],nextCursor:'next'}
+  }
+  const args = ['--report',report,'--parent','https://tasks.zuizui.io/task/me/f']
+  const deps = {
+    priorityMap:{High:2},
+    verifyTarget:async()=>({qcId:'qc'}),
+    loadHistory:async()=>[],
+    readSelection:async()=>[{key:'E1',severity:'High',runId:'run',images:[{stepIndex:1,path:report}]}],
+    openSession:async()=>({api,close:async()=>{}})
+  }
+  const plan = await main(args,deps)
+  assert.equal(plan.items[0].action,'skip')
+  const saved = await fs.readFile(path.join(dir,'plan.json'),'utf8')
+  assert.doesNotMatch(saved,/bytes|Buffer/)
+  assert.equal(digest(JSON.parse(saved)),digest(plan))
+  api.listChildren = async()=>({items:[],nextCursor:'same'})
+  await assert.rejects(main(args,deps))
+  assert.equal(writes,0)
+})
