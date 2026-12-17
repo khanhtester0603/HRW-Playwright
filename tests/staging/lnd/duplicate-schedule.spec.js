@@ -1,6 +1,6 @@
 const { readFileSync } = require('node:fs');
-const { checklist } = require('../../../fixtures/checklist');
-const { test: base, expect } = require('../../../fixtures/platform-test');
+const { checklist, bugAnnotations } = require('../../../fixtures/checklist');
+const { test: base, expect, stepWithShot } = require('../../../fixtures/platform-test');
 const { accountForRole } = require('../../../environments/staging/accounts');
 const { login } = require('../../../environments/staging/pages/login-page');
 const { ClassManagementPage, DuplicateScheduleDialog, ScheduleNotificationFeed } = require('../../../environments/staging/pages/LND/lnd-class-pages');
@@ -662,16 +662,19 @@ test.describe('LnD E2 kiểm tra trùng lịch học viên', () => {
   test.describe.configure({ timeout: 120_000, retries: 0 });
   test.use({ serviceWorkers: 'block' });
 
-  test('E2 kiểm tra fixture chỉ đọc', { tag: readTags, annotation: checklist(
+  test('E2 kiểm tra fixture chỉ đọc', { tag: readTags, annotation: [...checklist(
     'Mở Quản lý lớp học và kiểm tra tab Tất cả',
     'Mở từng lớp AITEST của fixture, kiểm tra học viên và lịch hiện tại',
-  ) }, async ({ page }) => {
+  ), ...bugAnnotations({
+    case: 'LND-E2-READ', severity: 'Major', data: 'Lớp AITEST trong fixture E2',
+    expected: 'Danh sách học viên và lịch từng lớp khớp với fixture, chưa có tiết đề xuất.',
+  })] }, async ({ page }) => {
     const classes = new ClassManagementPage(page);
     await classes.open();
     await expect(classes.content.getByText('Tất cả', { exact: true })).toBeVisible();
     const targets = [shared, ...caseIds.map(id => fixture[id]), status, b9Control].filter(Boolean);
     for (const item of targets) {
-      await test.step(item.targetClass.name, () => openUnchangedTarget(page, item));
+      await stepWithShot(page, item.targetClass.name, () => openUnchangedTarget(page, item), { role: 'default' });
     }
   });
 

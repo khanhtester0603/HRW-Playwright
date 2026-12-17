@@ -1,4 +1,6 @@
-const { checklist } = require('../../../fixtures/checklist');
+const { stepWithShot } = require('../../../fixtures/platform-test');
+const role = process.env.LND_ROLE || 'default';
+const { checklist, bugAnnotations } = require('../../../fixtures/checklist');
 const { test, expect, withLndPage } = require('../../../fixtures/lnd-test');
 const { TEMP_SUBJECT, EXAM_QUESTIONS, RUN, SUBJECT_CODE_MAX_LENGTH } = require('../../../fixtures/lnd-data');
 const {
@@ -27,32 +29,39 @@ test.describe('LnD môn nháp tạm', () => {
     await deleteDraftSubject(page, id);
   });
 
-  test('W-01 Tạo môn nháp chỉ với Mã và Tên, rồi xoá', { tag: ['@lnd', '@lnd-write'], annotation: checklist(
+  test('W-01 Tạo môn nháp chỉ với Mã và Tên, rồi xoá', { tag: ['@lnd', '@lnd-write'], annotation: [...checklist(
     'Nhập Mã, Tên ở /lnd/create và chờ tự lưu (lnd/subject/post)',
     'URL chuyển /lnd/edit/:id, nút Hủy đổi thành Xóa',
     'Danh sách có dòng mã đó, nhãn Bản nháp, trạng thái Ẩn',
     'Bấm Xóa, xác nhận; danh sách không còn dòng (F1)',
-  ) }, async ({ page }) => {
+  ), ...bugAnnotations({
+    case: 'LND-W-01', severity: 'Major', data: TEMP_SUBJECT.code('T'),
+    expected: 'Môn tự lưu thành bản nháp ở trạng thái Ẩn và biến mất khỏi danh sách sau khi xóa.',
+  })] }, async ({ page }) => {
     const code = TEMP_SUBJECT.code('T');
-    expect(code.length).toBeLessThanOrEqual(SUBJECT_CODE_MAX_LENGTH);
-    draftId = await createDraftSubject(page, { code, name: TEMP_SUBJECT.name });
-    await expect(page.getByRole('button', { name: 'Xóa', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Hủy', exact: true })).toHaveCount(0);
+    await stepWithShot(page, 'Tạo môn bằng mã và tên rồi kiểm tra nút Xóa', async () => {
+      expect(code.length).toBeLessThanOrEqual(SUBJECT_CODE_MAX_LENGTH);
+      draftId = await createDraftSubject(page, { code, name: TEMP_SUBJECT.name });
+      await expect(page.getByRole('button', { name: 'Xóa', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Hủy', exact: true })).toHaveCount(0);
+    }, { role });
 
-    await searchSubjects(page, code);
-    const row = tableRow(page, code);
-    await expect(row).toHaveCount(1, { timeout: 20_000 });
-    await expect(row.getByRole('cell').nth(1)).toContainText('Bản nháp');
-    await expect(row.getByRole('cell').last()).toHaveText('Ẩn');
+    await stepWithShot(page, 'Kiểm tra bản nháp ở trạng thái Ẩn', async () => {
+      await searchSubjects(page, code);
+      const row = tableRow(page, code);
+      await expect(row).toHaveCount(1, { timeout: 20_000 });
+      await expect(row.getByRole('cell').nth(1)).toContainText('Bản nháp');
+      await expect(row.getByRole('cell').last()).toHaveText('Ẩn');
+    }, { role });
 
-    await test.step('F1: Xóa môn nháp xoá thật', async () => {
+    await stepWithShot(page, 'F1: Xóa môn nháp xoá thật', async () => {
       const id = draftId;
       draftId = null;
       await deleteDraftSubject(page, id);
       await searchSubjects(page, code);
       await expect(main(page).getByText('Không tìm thấy môn học nào')).toBeVisible({ timeout: 20_000 });
       await expect(tableRow(page, code)).toHaveCount(0);
-    });
+    }, { role });
   });
 
   test('W-02 Thêm thông tin chung và bài học Trình soạn thảo', { tag: ['@lnd', '@lnd-write'], annotation: checklist(

@@ -1,4 +1,6 @@
-const { checklist } = require('../../../fixtures/checklist');
+const { stepWithShot } = require('../../../fixtures/platform-test');
+const role = process.env.LND_ROLE || 'default';
+const { checklist, bugAnnotations } = require('../../../fixtures/checklist');
 const { test, expect, withLndPage } = require('../../../fixtures/lnd-test');
 const { ADMIN_EMPLOYEE_CODE, E2E, EXAM_QUESTIONS, runStamp } = require('../../../fixtures/lnd-data');
 const {
@@ -233,13 +235,16 @@ test.describe.serial('LnD luồng học viên E2E', { tag: ['@lnd', '@persistent
     await expect(page.locator('.lnd-item-lesson').filter({ hasText: E2E.lesson1 }).locator('.icon-complete')).toBeVisible();
   });
 
-  test('W-07/W-08 Thi trượt, đánh giá, thi lại và đạt', { annotation: checklist(
+  test('W-07/W-08 Thi trượt, đánh giá, thi lại và đạt', { annotation: [...checklist(
     'Màn chờ: 2 câu, tỉ lệ 100%; Bắt đầu làm bài thi',
     'Lần 1: chọn sai cả 2 câu, Nộp bài; đóng popup đánh giá không gửi (F3)',
     'Kết quả lần 1: chưa đạt, cần 50 điểm, có Thi lại; lượt học Đã hoàn thành/Không đạt',
     'Thi lại: xác nhận huỷ kết quả trước, chọn đúng 2 câu, Nộp bài',
     'Lần 2: đạt 100, gửi đánh giá 5 sao (W-08), không còn Thi lại; cùng lượt học Đạt 100',
-  ) }, async ({ page }, testInfo) => {
+  ), ...bugAnnotations({
+    case: 'LND-W-07-W-08', severity: 'Major', data: E2E.subjectCode,
+    expected: 'Lần đầu không đạt, đóng popup không gửi đánh giá. Thi lại đạt 100 điểm, gửi đánh giá 5 sao và giữ nguyên lượt học.',
+  })] }, async ({ page }, testInfo) => {
     test.skip(resumed.learningTurn && !fromRetake, 'Lượt học có sẵn đã qua bước thi');
     test.skip(!state.learningTurnId, 'Cần lượt học từ W-05');
     await gotoLnd(page, `/lnd/course/${state.learningTurnId}`);
@@ -247,12 +252,12 @@ test.describe.serial('LnD luồng học viên E2E', { tag: ['@lnd', '@persistent
     await expect(page).toHaveURL(/examId=/);
     const examUrl = page.url();
 
-    await test.step('Màn chờ đề thi', async () => {
+    await stepWithShot(page, 'Màn chờ đề thi', async () => {
       await expect(examStat(page, 'Số lượng câu hỏi')).toContainText('2 câu');
       await expect(examStat(page, 'Tỉ lệ bài thi đối với kết quả môn học')).toContainText(/100\s*%/);
-    });
+    }, { role });
 
-    if (!fromRetake) await test.step('Lần 1: chọn sai cả 2 câu, nộp bài, đóng popup đánh giá không gửi (F3)', async () => {
+    if (!fromRetake) await stepWithShot(page, 'Lần 1: chọn sai cả 2 câu, nộp bài, đóng popup đánh giá không gửi (F3)', async () => {
       await startExam(page);
       await answerAll(page, 'wrong');
       const result = await submitExam(page);
@@ -261,13 +266,13 @@ test.describe.serial('LnD luồng học viên E2E', { tag: ['@lnd', '@persistent
       expect.soft(result, 'Modal kết quả lần 1').toMatch(/50 ĐIỂM/i);
       await closeRatingPopupWithoutSubmit(page);
       testInfo.annotations.push({ type: 'F3', description: 'Popup đánh giá đóng được bằng "Đóng" (hoặc X) mà không gửi' });
-    });
+    }, { role });
 
-    if (!fromRetake) await test.step('Lượt học sau lần 1: Đã hoàn thành, Không đạt', async () => {
+    if (!fromRetake) await stepWithShot(page, 'Lượt học sau lần 1: Đã hoàn thành, Không đạt', async () => {
       await expectLearningTurn(page, { tab: 'Đã hoàn thành', result: 'Không đạt', score: '0', status: 'Đã hoàn thành' });
-    });
+    }, { role });
 
-    await test.step('Thi lại: chọn đúng 2 câu, nộp bài, gửi đánh giá (W-08)', async () => {
+    await stepWithShot(page, 'Thi lại: chọn đúng 2 câu, nộp bài, gửi đánh giá (W-08)', async () => {
       await gotoLnd(page, examUrl.replace(/^https?:\/\/[^/]+/, ''));
       // Khi chạy tiếp (LND_E2E_FROM=retake) mà lần thi lại đã được xác nhận trước đó thì không còn nút Thi lại.
       const retakeConfirmed = fromRetake && await main(page).getByText(/^Đang (chờ )?thi$/)
@@ -290,13 +295,13 @@ test.describe.serial('LnD luồng học viên E2E', { tag: ['@lnd', '@persistent
       await expect(examStat(page, 'Số câu trả lời đúng')).toContainText('2/2 câu');
       await expect(page.getByText('Thi lại', { exact: true })).toHaveCount(0);
       // Màn kết quả không có nút "Xem bài thi" (khác danh sách gốc): không assert.
-    });
+    }, { role });
 
-    await test.step('Cùng lượt học: Đạt, Điểm TB 100, không sinh lượt mới', async () => {
+    await stepWithShot(page, 'Cùng lượt học: Đạt, Điểm TB 100, không sinh lượt mới', async () => {
       await expectLearningTurn(page, { tab: 'Đã hoàn thành', result: 'Đạt', score: '100', status: 'Đã hoàn thành' });
       await main(page).getByText('Tất cả', { exact: true }).first().click();
       await expect(page.getByRole('row').filter({ hasText: E2E.subjectCode })).toHaveCount(1, { timeout: 20_000 });
-    });
+    }, { role });
   });
 
   test('W-08 Đánh giá E2E xuất hiện ở Quản lý đánh giá', { annotation: checklist(
