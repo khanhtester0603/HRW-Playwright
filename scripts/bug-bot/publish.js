@@ -1,3 +1,4 @@
+const {plainTitle, taskName, withCase, matchesCase} = require('./bug-identity')
 const { randomUUID, createHash } = require('node:crypto')
 const { completeChildren } = require('./session')
 const { decide } = require('./state')
@@ -45,7 +46,7 @@ async function reconcile(api, entry, store) {
     const {dest, snapshot, expected, operationId} = entry
     const children = await completeChildren(api, dest.qcId)
     const candidates = children.filter(t => !snapshot.includes(t.id) && t.deleted === false &&
-      t.name === expected.name && t.parentId === dest.qcId && t.projectId === dest.projectId &&
+      t.name === expected.name && matchesCase(t, entry.key) && t.parentId === dest.qcId && t.projectId === dest.projectId &&
       t.creatorId === dest.botId && (t.operationId == null || t.operationId === operationId))
     if (candidates.length === 1) return verify(api, identified(entry, candidates[0].id), store)
   } catch (error) { await stopOnAccessLoss(error, store, entry) }
@@ -88,12 +89,6 @@ async function addImages(api, id, content, images) {
 }
 
 // The Task description follows the QC template: severity sits right before Data test.
-// Report escapes Markdown characters as numeric entities; Task names are plain text. Drop a repeated case key.
-function plainTitle(key, title) {
-  const text = String(title).replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
-  return text.startsWith(key + ' ') ? text.slice(key.length + 1) : text;
-}
-
 function withSeverity(content, severity) {
   if (!severity || typeof content !== 'string') return content
   const section = '### Mức độ nghiêm trọng\n\n' + severity
@@ -102,17 +97,17 @@ function withSeverity(content, severity) {
 }
 
 async function publishOne(api, item, store) {
-  const {dest, key, runId, title, priority, action, matches} = item
-  const content = withSeverity(item.content, item.severity)
+  const {dest, key, runId, priority, action, matches} = item
+  const content = withCase(key, withSeverity(item.content, item.severity))
   const children = await completeChildren(api, dest.qcId)
   const snapshot = children.map(t => t.id)
-  const duplicates = children.filter(t => !t.deleted && t.name.startsWith('[BUG] ' + key + ' – '))
+  const duplicates = children.filter(t => !t.deleted && matchesCase(t, key))
   if (!['create','recur'].includes(action) || decide(item, [], children) !== action ||
       snapshot.some(id => !id) || duplicates.length !== matches.length ||
       duplicates.some(t => !matches.some(m => m.id === t.id))) throw Error('Plan changed')
 
   const expected = {parentId:dest.qcId, projectId:dest.projectId, assignToId:dest.assigneeId,
-    name:'[BUG] ' + key + ' – ' + plainTitle(key, title) + (action === 'recur' ? ' (tái phát)' : ''), content, priority}
+    name:taskName(item), content, priority}
   const images = [...item.images].sort((a,b) => a.stepIndex - b.stepIndex)
   async function save(entry) {
     const saved = {...entry, updatedAt:Date.now()}

@@ -1,3 +1,4 @@
+const {matchesCase, taskName} = require('./bug-identity')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const {createHash, randomUUID} = require('node:crypto')
@@ -31,7 +32,7 @@ async function buildPlan(selection, dest, now) {
     for (const image of images) {
       hashes.push({stepIndex:image.stepIndex, sha256:hash(image.bytes ?? await fs.readFile(image.path))})
     }
-    items.push({...item,images:hashes})
+    items.push({...item,taskName:taskName(item),images:hashes})
   }
   return {createdAt:now,expiresAt:now+ttl,runId:selection[0]?.runId,dest,items}
 }
@@ -53,7 +54,7 @@ async function prepare(args, session, target, deps = {}) {
     const images = []
     for (const image of bug.images)
       images.push({stepIndex:image.stepIndex,bytes:await fs.readFile(image.path)})
-    const matches = children.filter(c => !c.deleted && c.name.startsWith('[BUG] '+bug.key+' – '))
+    const matches = children.filter(c => !c.deleted && matchesCase(c, bug.key))
       .map(({id,closed}) => ({id,closed:closed ?? null})).sort((a,b) => a.id.localeCompare(b.id))
     const action = decide({...bug,dest},history,children)
     if (action === 'create' || action === 'recur') {
@@ -92,7 +93,7 @@ async function main(argv, deps = {}) {
     const name = id => roles.find(t => t?.assignToId === id)?.assignToName || '—'
     console.table([{test:plan.project,parent:target.url,...plan.dest,
       assignee:name(plan.dest.assigneeId),approver:name(plan.dest.approverId)}])
-    console.table(plan.items.map(({key,title,severity,images,evidence,action,matches}) => ({
+    console.table(plan.items.map(({key,taskName:title,severity,images,evidence,action,matches}) => ({
       key,title,severity,images:evidence ? formatEvidence(evidence) : images.length,action,
       reason:({block:'Cần đối soát',skip:'Đã ghi hoặc đang mở',recur:'Đã đóng'})[action] || '',
       links:matches.map(m => target.origin+'/task/me/'+m.id).join(' ')

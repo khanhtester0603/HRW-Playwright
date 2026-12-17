@@ -43,3 +43,10 @@ test('state / isolate destinations, update each run and reject damaged history',
   await assert.rejects(loadHistory(root, dest))
   await assert.rejects(saveEntry(dir, logged))
 })
+
+test('description identifies a renamed bug without conflating E1 and E10', () => {
+  const row = {...open, name:'[BUG] New title', content:'### Mô tả lỗi\nMã test case: E1\nSteps'}
+  assert.equal(decide(bug, [], [row]), 'skip')
+  assert.equal(decide(bug, [], [{...row,closed:true}]), 'recur')
+  assert.equal(decide({...bug,key:'E10'}, [], [row]), 'create')
+})

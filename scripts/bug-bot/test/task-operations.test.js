@@ -143,7 +143,7 @@ test('publish reuses one upload for fallback, verifies stored attachment bytes a
     uploads++;
     return response({json:[{file:{url:cdn}}]});
   }}, graphql:async (query, variables) => {
-    if (query.includes('createTask')) return {createTask:{id:'t'}};
+    if (query.includes('createTask')) { Object.assign(row, {name:variables.t.name, content:variables.t.content}); return {createTask:{id:'t'}}; }
     if (query.includes('setApproverUserOfTask')) return {setApproverUserOfTask:true};
     if (query.includes('updateTaskContent')) return {updateTaskContent:false};
     if (query.includes('updateAttachmentOfTask')) {

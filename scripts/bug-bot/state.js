@@ -1,3 +1,4 @@
+const {matchesCase} = require('./bug-identity')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
@@ -73,7 +74,7 @@ function decide(bug, history, children) {
   // failed is reserved for confirmed non-creation.
   if (prior.some(e => e.status !== 'logged' && e.status !== 'failed')) return 'block'
   if (prior.some(e => e.status === 'logged' && e.runId === bug.runId)) return 'skip'
-  const matches = children.filter(c => !c.deleted && c.name.startsWith('[BUG] ' + bug.key + ' – '))
+  const matches = children.filter(c => !c.deleted && matchesCase(c, bug.key))
   if (matches.some(c => typeof c.closed !== 'boolean')) return 'block'
   if (matches.some(c => !c.closed)) return 'skip'
   return matches.length ? 'recur' : 'create'

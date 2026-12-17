@@ -1,3 +1,4 @@
+const {matchesCase} = require('./bug-identity')
 const {withWriteLocks} = require('./execute')
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -40,7 +41,7 @@ async function cleanupLocked({dir,report,dest,yes},api,check) {
     const task = await api.readTask(taskId)
     if (task.id !== taskId || task.deleted !== false || task.creatorId !== dest.botId ||
         task.parentId !== dest.qcId || task.projectId !== dest.projectId ||
-        !task.name.startsWith('[BUG] ' + key + ' – ')) continue
+        !matchesCase(task, key)) continue
     await check()
     if (yes === true) {
       const result = await api.deleteTask(taskId)

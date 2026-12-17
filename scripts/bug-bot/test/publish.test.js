@@ -37,7 +37,8 @@ test('persist before writes, verify inline images and recover saved ID without c
   assert.deepEqual(saves.map(e => e.status), ['creating','created','logged'])
   assert.ok(saves[0].operationId)
   assert.equal(saves[0].operationId, task.operationId)
-  assert.equal(task.name, '[BUG] E1 – Bug')
+  assert.equal(task.name, '[BUG] Bug')
+  assert.match(task.content, /Mã test case: E1/)
   assert.equal(task.parentId, 'qc')
   assert.equal(task.assignToId, 'dev')
   assert.equal(task.approverId, 'lead')
@@ -104,7 +105,7 @@ test('recurrence excludes preexisting IDs and rejects stale approval', async () 
   await assert.rejects(publishOne(api,item,store), /Plan changed/)
   assert.equal(api.createCalls,0)
   await publishOne(api,{...item,action:'recur',matches:[old]},store)
-  assert.equal(task.name,old.name)
+  assert.equal(task.name,'[BUG] Bug (tái phát)')
   api.listChildren = () => [{...task,id:'old'},task]
   assert.equal((await reconcile(api,saves[0])).taskId,'new')
   api.listChildren = () => [{...task,id:'other'},task]
@@ -164,4 +165,19 @@ test('failed fallback preserves evidence and does not block later steps', async 
   assert.deepEqual(result.missingImages, [1])
   assert.equal(result.link, dest.origin + '/task/me/new')
   for (const entry of saves) assert.deepEqual(entry.evidence, evidence)
+})
+
+test('case stays in description and survives Task HTML round trip', () => {
+  const {taskName, withCase, matchesCase} = require('../bug-identity')
+  const {toHtml, fromHtml} = require('../task-operations')
+  const key = 'DEPL-B02'
+  const title = 'DEPL-B02 Lưu nháp chỉ với tên'
+  const name = taskName({key, title})
+  assert.equal(name, '[BUG] Lưu nháp chỉ với tên')
+  const content = fromHtml(toHtml(withCase(key, '### Mô tả lỗi\n\n' + title))).text
+  assert.equal(content, '### Mô tả lỗi\nMã test case: DEPL-B02\nLưu nháp chỉ với tên')
+  assert.ok(matchesCase({name,content}, key))
+  assert.equal(taskName({key:'SHIFT-R05-RESET',title:'SHIFT-R05 · NV'}), '[BUG] NV')
+  assert.equal(taskName({key:'LND-W-07-W-08',title:'W-07/W-08 Thi lại'}), '[BUG] Thi lại')
+  assert.equal(taskName({key:'AUTO-123',title:'ANN-F02 Danh sách'}), '[BUG] Danh sách')
 })
