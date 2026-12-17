@@ -4,12 +4,14 @@ const { sanitize, safeUrl } = require('./sanitize');
 const authentication = /login|sign[ -]?in|account|auth|verif|recover|reset|password|otp|đăng nhập|xác (minh|thực)|khôi phục|mật khẩu/i;
 
 async function capture(page, info, name, raw) {
-  if (process.env.HRW_STEP_SHOTS !== '1' || page.isClosed() || !safeUrl(raw)) return;
+  if (process.env.HRW_STEP_SHOTS !== '1') return;
+  if (page.isClosed() || !safeUrl(raw)) return { skip: 'closed-or-url' };
   const url = new URL(raw);
-  if (authentication.test(decodeURIComponent(raw)) || safeUrl(raw) !== url.origin + url.pathname) return;
+  if (authentication.test(decodeURIComponent(raw)) || safeUrl(raw) !== url.origin + url.pathname) return { skip: 'auth-url' };
   const unsafe = page.locator('iframe, canvas, object, embed, input[type=password], [autocomplete*=password i], [autocomplete=one-time-code]');
-  if (await unsafe.count() || authentication.test(await page.locator('body').innerText({ timeout: 500 }))) return;
-  if (page.url() !== raw) return;
+  if (await unsafe.count()) return { skip: 'unsafe-element' };
+  if (authentication.test(await page.locator('body').innerText({ timeout: 5000 }))) return { skip: 'auth-text' };
+  if (page.url() !== raw) return { skip: 'url-changed' };
 
   // Keep labels, buttons, messages and ordinary field values readable for QC. Mask photos,
   // email/phone/password fields and any text or value that looks like an email, phone or long ID.
@@ -28,13 +30,13 @@ async function capture(page, info, name, raw) {
   let bytes;
   try {
     bytes = await page.screenshot({
-      timeout: 2000,
+      timeout: 10_000,
       mask: [page.locator('input[type=email], input[type=tel], input[type=password], [data-private], [data-sensitive], img, video, [' + marker + ']')],
     });
   } finally {
     await page.evaluate(attr => document.querySelectorAll('[' + attr + ']').forEach(e => e.removeAttribute(attr)), marker).catch(() => {});
   }
-  if (page.url() !== raw) return;
+  if (page.url() !== raw) return { skip: 'url-changed-after' };
   const path = info.outputPath(name);
   try {
     await fs.writeFile(path, bytes);
@@ -43,7 +45,7 @@ async function capture(page, info, name, raw) {
     await fs.rm(path, { force: true });
     throw error;
   }
-  return name;
+  return { name };
 }
 
 function currentUrl(page) {
@@ -70,10 +72,12 @@ function createStepWithShot(test) {
         throw error;
       } finally {
         const name = 'step-' + stepIndex;
-        const screenshot = await capture(page, info, name + '.png', raw).catch(() => undefined);
+        const shot = await capture(page, info, name + '.png', raw).catch(error => ({ skip: 'error: ' + String(error.message).split('\n')[0].slice(0, 80) }));
+        const screenshot = shot?.name;
         try {
           const metadata = { project: info.project.name, testId: info.testId, retry: info.retry,
-            stepIndex, stepTitle, role: sanitize(role), url: safeUrl(raw), result, screenshot };
+            stepIndex, stepTitle, role: sanitize(role), url: safeUrl(raw), result, screenshot,
+            ...(shot?.skip && { screenshotSkipped: sanitize(shot.skip) }) };
           await info.attach(name + '.json', { body: JSON.stringify(metadata), contentType: 'application/json' });
         } catch { /* Evidence must never replace the step result. */ }
       }
