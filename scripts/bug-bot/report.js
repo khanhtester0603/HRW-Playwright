@@ -162,7 +162,21 @@ function parse(text, meta) {
       check(!images.some(other => other.path === image.path));
       images.push({...image});
     }
-    blocks.push({selected,index:i,bug:{runId:meta.runId,key,title:line(title),severity,content:sanitize(content),images}});
+    // Redact multiline secrets as a unit within each section. Only restore
+    // validated image paths, never user-provided alt text from a redacted body.
+    const offsets = sections.map(heading => visible.indexOf(heading,start));
+    check(!lines.slice(start,offsets[0]).join('\n').trim());
+    const safeContent = sections.map((heading,n) => {
+      const body = lines.slice(offsets[n]+1, offsets[n+1] ?? i).join('\n').trim();
+      let safe = sanitize(body);
+      for (const ref of body.matchAll(/!\[[^\]]*\]\(([^)]*)\)/g)) {
+        if (!safe.includes(ref[0]) && !safe.includes('](' + ref[1] + ')')) {
+          safe += '\n   ![](' + ref[1] + ')';
+        }
+      }
+      return heading + '\n\n' + safe;
+    }).join('\n\n');
+    blocks.push({selected,index:i,bug:{runId:meta.runId,key,title:line(title),severity,content:safeContent,images}});
   }
   check(!pending.size);
   return {blocks,lines,footer};

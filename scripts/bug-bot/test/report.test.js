@@ -32,6 +32,14 @@ test('report / Tạo và đọc report QC', async t => {
   assert.deepEqual(selected.map(b => b.key), ['E1']);
   assert.equal(selected[0].title, 'QC đã sửa');
   assert.doesNotMatch(selected[0].content, /secret/);
+  assert.equal(selected[0].content.match(/^### /gm).length,6);
+  assert.match(selected[0].content,/1\. Click/);
+  await fs.writeFile(file,edit.replace('1. Click','password=secret'));
+  const [redacted] = await readSelection(file);
+  assert.doesNotMatch(redacted.content,/secret/);
+  assert.match(redacted.content,/!\[\]\(img\/BUG-01-step-1\.png\)/);
+  assert.match(redacted.content,/### Data test\n\n<!-- QC điền -->/);
+  await fs.writeFile(file,edit);
   await assert.rejects(syncStatus(file, [], 'stale'));
   const newHash = await syncStatus(file, [{runId:run.runId,key:'E1',status:'logged'}]);
   assert.equal(newHash,require('node:crypto').createHash('sha256').update(await read()).digest('hex'));
