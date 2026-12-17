@@ -15,9 +15,10 @@ async function waitForLoginField(page, field, manual) {
   await expect(field).toBeVisible();
 }
 
-async function loginToHaraworks(page, role, { headedBot = false } = {}) {
+async function loginToHaraworks(page, role, { headedBot = false, stepWithShot } = {}) {
   const manual = role === 'bot' && headedBot;
-  const step = manual ? (_, run) => run() : test.step;
+  const step = manual ? (_, run) => run()
+    : stepWithShot ? (title, run) => stepWithShot(page, title, run, { role }) : test.step;
   const { org, username, password } = accountForRole(role);
   expect(Boolean(org && username && password), `Thiếu cấu hình tài khoản HaraWorks cho role ${role}.`).toBe(true);
 

@@ -47,9 +47,19 @@ test('evidence / Thu bằng chứng đúng phiên', async t => {
   await receiver.close();
   await run(receiver);
   assert.ok(!read(5).screenshot);
+  const screenshot = sender.screenshot.bind(sender);
+  sender.screenshot = async options => {
+    const bytes = await screenshot(options);
+    await sender.goto('http://local.test/login');
+    return bytes;
+  };
+  await run(sender);
+  assert.ok(!read(6).screenshot);
+  assert.ok(!fs.existsSync(info.outputPath('step-6.png')));
+  await sender.goto('http://local.test/sender');
   sender.screenshot = async ({ timeout }) => { assert.ok(timeout > 0); throw Error('timeout'); };
   assert.equal(await run(sender), 42);
-  assert.ok(!read(6).screenshot);
+  assert.ok(!read(7).screenshot);
   assert.deepEqual(bugAnnotations({ case: 'TNB-1', data: 'password=foo' }), [
     { type: 'case', description: 'TNB-1' }, { type: 'data', description: '[redacted]' },
   ]);

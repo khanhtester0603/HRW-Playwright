@@ -29,7 +29,7 @@ test(`TNB · Admin gửi thư nội bộ và ${receiverCode} nhận được`, {
   const subject = `[TNB] Kiểm thử thư nội bộ ${randomUUID()}`;
   const message = `Thư kiểm thử tự động. Mã đối chiếu: ${subject}`;
 
-  await stepWithShot(page, 'Đăng nhập admin', () => loginToHaraworks(page, 'admin'), { role: 'admin' });
+  await loginToHaraworks(page, 'admin', { stepWithShot });
   const senderMail = new InternalMailPage(page);
 
   await stepWithShot(page, 'Mở trực tiếp form soạn thư', async () => {
@@ -51,7 +51,7 @@ test(`TNB · Admin gửi thư nội bộ và ${receiverCode} nhận được`, {
   const receiverSession = await openTestSession(browser);
   try {
     const receiverPage = await receiverSession.newPage();
-    await stepWithShot(receiverPage, 'Đăng nhập người nhận', () => loginToHaraworks(receiverPage, receiverRole), { role: receiverRole });
+    await loginToHaraworks(receiverPage, receiverRole, { stepWithShot });
 
     await stepWithShot(receiverPage, `Mở hộp thư đến của ${receiverCode} và đối chiếu nội dung`, async () => {
       await new InternalMailPage(receiverPage).expectReceived(subject, message);

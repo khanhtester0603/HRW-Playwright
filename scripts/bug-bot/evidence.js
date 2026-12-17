@@ -1,3 +1,4 @@
+const fs = require('node:fs/promises');
 const { sanitize, safeUrl } = require('./sanitize');
 
 const authentication = /login|sign[ -]?in|account|auth|verif|recover|reset|password|otp|đăng nhập|xác (minh|thực)|khôi phục|mật khẩu/i;
@@ -10,15 +11,21 @@ async function capture(page, info, name, raw) {
   if (await unsafe.count() || authentication.test(await page.locator('body').innerText({ timeout: 500 }))) return;
   if (page.url() !== raw) return;
 
-  const path = info.outputPath(name);
   // Hide free text and media as well as form values, including revealed passwords.
-  await page.screenshot({
-    path, timeout: 2000,
+  const bytes = await page.screenshot({
+    timeout: 2000,
     mask: [page.locator('input, textarea, select, [contenteditable], [data-private], [data-sensitive], img, video, svg')],
     style: '*, *::before, *::after { -webkit-text-fill-color: transparent !important; text-shadow: none !important; background-image: none !important; }',
   });
   if (page.url() !== raw) return;
-  await info.attach(name, { path, contentType: 'image/png' });
+  const path = info.outputPath(name);
+  try {
+    await fs.writeFile(path, bytes);
+    await info.attach(name, { path, contentType: 'image/png' });
+  } catch (error) {
+    await fs.rm(path, { force: true });
+    throw error;
+  }
   return name;
 }
 
