@@ -101,7 +101,8 @@ async function main(argv, deps = {}) {
 
 module.exports = {main,prepare,buildPlan,digest,validatePlan}
 if (require.main === module) main(process.argv.slice(2)).catch(error => {
-  if (error?.code === 'LOCKED') console.error('Đích đang bị khoá. Kiểm tra tiến trình và đối soát state trước khi gỡ khoá cũ trong ~/.hrw-bug-bot/.')
+  if (error?.code === 'UNVERIFIED_API') console.error('Chưa có bộ kết nối API Task đã xác minh trên staging. Không có thay đổi nào trên Task.')
+  else if (error?.code === 'LOCKED') console.error('Đích đang bị khoá. Kiểm tra tiến trình và đối soát state trước khi gỡ khoá cũ trong ~/.hrw-bug-bot/ và thư mục report.')
   else if (error?.code === 'ACCESS_LOST') console.error('Mất quyền truy cập. Kiểm tra state và quyền BOT trước khi lập lại kế hoạch.')
   else console.error('Không thể xử lý kế hoạch. Kiểm tra tham số, report, phiên và hợp đồng API Task.')
   process.exitCode = 1

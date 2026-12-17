@@ -3,7 +3,7 @@ function createTaskApi({origin, request}, bindOperations) {
   if (!['https://tasks.zuizui.io', 'https://tasks.haraworks.vn'].includes(origin))
     throw new Error('Origin không hợp lệ.');
   if (!bindOperations)
-    throw new Error('Chưa xác minh hợp đồng API Task trên staging. Chưa thể kết nối Task.');
+    throw Object.assign(new Error('Chưa xác minh hợp đồng API Task trên staging. Chưa thể kết nối Task.'), {code:'UNVERIFIED_API'});
   const denied = () => Object.assign(new Error('GraphQL mất quyền truy cập.'), {code:'ACCESS_LOST'});
   async function send(query, variables) {
     const response = await request.post(origin + '/call/ta_api/graphql', {
