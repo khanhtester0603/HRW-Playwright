@@ -1,4 +1,4 @@
-const { resolve } = require('node:path');
+const { relative, resolve } = require('node:path');
 
 // Dữ liệu cho bộ test module Triển khai chương trình (DEPL) trên staging, org THL.
 // Nguồn: docs/DEPL/test-data-trien-khai-chuong-trinh.md. Mật khẩu chỉ đọc từ .env.zuizui.local.
@@ -44,7 +44,8 @@ const TYPE_BUY1GET1 = 'Mua 1 tặng 1';
 const PRIORITY_2 = 'Cấp 2';
 const DELETE_REASON = 'AITEST dọn dữ liệu test';
 
-// Thư mục docs/DEPL (test case, test data, file nhập). Mặc định docs/DEPL trong repo; đặt DEPL_DOCS_DIR nếu để nơi khác.
+// Thư mục docs/DEPL (test case, test data, file nhập). Mặc định docs/DEPL trong repo (không theo dõi trong Git);
+// đặt DEPL_DOCS_DIR nếu để nơi khác. Fixture kiểm đủ REQUIRED_DOCS trước khi đăng nhập hoặc ghi dữ liệu.
 const DOCS_DIR = process.env.DEPL_DOCS_DIR || resolve(__dirname, '../../docs/DEPL');
 const DATA_DIR = resolve(DOCS_DIR, 'data');
 const TEST_DATA_DOC = resolve(DOCS_DIR, 'test-data-trien-khai-chuong-trinh.md');
@@ -61,7 +62,27 @@ const FILES = Object.freeze({
   resultImage: resolve(DATA_DIR, 'aitest_ketqua.png'),
 });
 
+const TEST_CASES_DOC = resolve(DOCS_DIR, 'test-cases-trien-khai-chuong-trinh.md');
+const REQUIRED_DOCS = Object.freeze([TEST_DATA_DOC, TEST_CASES_DOC, ...Object.values(FILES)]);
+
+// docs/DEPL là tài liệu nội bộ, không theo dõi trong Git. Trước mọi thao tác ghi (kể cả dọn lượt cũ) phải có đủ file.
+function missingDocs(files = REQUIRED_DOCS) {
+  const { statSync } = require('node:fs');
+  return files.filter(file => {
+    try { const stat = statSync(file); return !stat.isFile() || !stat.size; } catch { return true; }
+  });
+}
+
+function assertDocs(files = REQUIRED_DOCS, dir = DOCS_DIR) {
+  const missing = missingDocs(files);
+  if (missing.length) {
+    throw new Error(`Dừng trước khi ghi staging: thiếu ${missing.length} file tài liệu DEPL trong ${dir} ` +
+      `(${missing.map(file => relative(dir, file)).join(', ')}). Đặt DEPL_DOCS_DIR trỏ tới thư mục docs/DEPL đầy đủ.`);
+  }
+}
+
 module.exports = {
   DEPL_ORIGIN, API, RUN, PREFIX, programName, runStamp, ROLES, STORE, OTHER_STORE,
-  TYPE_BUY1GET1, PRIORITY_2, DELETE_REASON, DOCS_DIR, DATA_DIR, TEST_DATA_DOC, FILES,
+  TYPE_BUY1GET1, PRIORITY_2, DELETE_REASON, DOCS_DIR, DATA_DIR, TEST_DATA_DOC, TEST_CASES_DOC, FILES,
+  REQUIRED_DOCS, missingDocs, assertDocs,
 };

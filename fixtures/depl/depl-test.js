@@ -4,11 +4,12 @@ const { join, resolve } = require('node:path');
 const { test: base, expect } = require('../platform-test');
 const { accountForRole } = require('../../environments/staging/accounts');
 const { login } = require('../../environments/staging/pages/login-page');
-const { DEPL_ORIGIN, RUN, ROLES } = require('./depl-data');
+const { DEPL_ORIGIN, RUN, ROLES, assertDocs } = require('./depl-data');
 const { deployApi } = require('./depl-api');
 const { DEPL_BUGS } = require('./depl-bugs');
 const { bugAnnotations } = require('../checklist');
 const { cachedAuth, secureLegacy } = require('./auth-cache');
+const { guardStore } = require('./store-guard');
 
 // Bộ test DEPL chạy tuần tự (1 worker) qua nhiều file. Trạng thái lượt chạy (id chương trình, id công việc…)
 // và kết quả từng case ghi ra .depl-run/<RUN>/ để case sau đọc lại kể cả khi worker khởi động lại sau lỗi,
@@ -118,34 +119,30 @@ const test = base.extend({
     if (dialogs.length) testInfo.annotations.push({ type: 'dialog', description: dialogs.join(' | ') });
     await Promise.all(Object.values(contexts).map(c => c.context.close().catch(() => {})));
   },
-  // QC: trước mỗi lượt đọc nhân viên DP-AITEST-1 qua HR API; có tên không phải "Nguyễn Văn AI…" thì dừng.
-  // Kết quả giữ 30 phút trong state của lượt.
+  // QC: trước mỗi lượt kiểm đủ tài liệu docs/DEPL, rồi đọc toàn bộ nhân viên DP-AITEST-1 qua HR API (mọi trang);
+  // có tên không phải "Nguyễn Văn AI…" hoặc không chứng minh được danh sách đầy đủ thì dừng. Kết quả đạt giữ 30 phút.
   storeGuard: [async ({ browser }, use, testInfo) => {
     if (process.env.DEPL_ALLOW_WRITE !== '1' || testInfo.config.workers !== 1) {
       throw new Error('DEPL có ghi dữ liệu staging. Chạy DEPL_ALLOW_WRITE=1 npm run test:depl với một worker.');
     }
+    assertDocs();
     secureLegacy(resolve(__dirname, '../../.depl-run'));
-    const last = state.get('storeGuard');
-    if (!last || Date.now() - last.at > 30 * 60_000) {
-      const context = await browser.newContext({ storageState: await authState(browser, 'admin') });
-      try {
-        const page = await context.newPage();
-        await page.goto('https://hr.zuizui.io/', { waitUntil: 'domcontentloaded' }).catch(() => {});
-        const r = await page.request.get('https://hr.zuizui.io/call/hr_api/employees/list?page=1&page_size=50&statusactive=1&departmentId=14208');
-        const body = await r.json().catch(() => ({}));
-        const list = body?.data?.data || [];
-        const names = list.map(e => e.fullName || e.name || e.displayName || '');
-        const bad = names.filter(n => !/^Nguyễn Văn AI\b/.test(n));
-        if (!list.length || bad.length) {
-          state.set('storeGuard', { at: Date.now(), ok: false, bad, count: list.length });
-          throw new Error(`Dừng: DP-AITEST-1 có nhân viên không phải AITEST hoặc đọc HR API lỗi (${r.status()}, ${list.length} người, lạ: ${bad.join(', ')})`);
-        }
-        state.set('storeGuard', { at: Date.now(), ok: true, count: list.length });
-      } finally {
-        await context.close();
-      }
-    } else if (!last.ok) {
-      throw new Error(`Dừng: kiểm tra DP-AITEST-1 lần trước không đạt (${(last.bad || []).join(', ')})`);
+    // Phiên admin chỉ mở khi cần kiểm tra lại (cache 30 phút, chỉ lưu khi đã đọc hết các trang).
+    let context;
+    try {
+      await guardStore({
+        state,
+        fetchPage: async (pageNo, pageSize) => {
+          if (!context) {
+            context = await browser.newContext({ storageState: await authState(browser, 'admin') });
+            await (await context.newPage()).goto('https://hr.zuizui.io/', { waitUntil: 'domcontentloaded' }).catch(() => {});
+          }
+          const r = await context.request.get(`https://hr.zuizui.io/call/hr_api/employees/list?page=${pageNo}&page_size=${pageSize}&statusactive=1&departmentId=14208`);
+          return { status: r.status(), body: await r.json().catch(() => null) };
+        },
+      });
+    } finally {
+      await context?.close();
     }
     await use();
   }, { auto: true }],

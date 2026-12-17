@@ -19,6 +19,19 @@ async function atomic(file, bytes, guard) {
   } finally { await fs.rm(temp, {force:true}); }
 }
 
+// QC có thể gõ ảnh trong câu ("Evidence ![](img/BUG-01-step-1.png)"). Task chỉ chèn
+// ảnh đứng riêng một dòng, nên tách từng ảnh ra dòng riêng trước khi lập kế hoạch.
+const IMAGE_REF = /(!\[[^\]]*\]\([^)]*\))/;
+function splitImages(body) {
+  return body.split('\n').flatMap(row => {
+    // Odd indexes are image references, even indexes the text around them.
+    const parts = row.split(IMAGE_REF);
+    if (parts.length === 1 || (parts.length === 3 && !parts[0].trim() && !parts[2].trim())) return [row];
+    const indent = /^\s*/.exec(row)[0];
+    return parts.flatMap((part, i) => i % 2 ? ['   ' + part] : part.trim() ? [indent + part.trim()] : []);
+  }).join('\n');
+}
+
 const sections = ['Mô tả lỗi','URL','Các bước tái hiện lỗi','Kết quả mong đợi','Kết quả thực tế','Data test']
   .map(title => '### ' + title);
 function sourceHeader({project,runId,startTime,stats}) {
@@ -184,7 +197,7 @@ function parse(text, meta) {
     const offsets = sections.map(heading => visible.indexOf(heading,start));
     check(!lines.slice(start,offsets[0]).join('\n').trim());
     const safeContent = sections.map((heading,n) => {
-      const body = lines.slice(offsets[n]+1, offsets[n+1] ?? i).join('\n').trim();
+      const body = splitImages(lines.slice(offsets[n]+1, offsets[n+1] ?? i).join('\n').trim());
       let safe = sanitize(body);
       for (const ref of body.matchAll(/!\[[^\]]*\]\(([^)]*)\)/g)) {
         if (!safe.includes(ref[0]) && !safe.includes('](' + ref[1] + ')')) {

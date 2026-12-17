@@ -54,6 +54,8 @@ function toHtml(markdown, inline = []) {
         found.stepIndex + '-' + found.sha256 + '" style="max-width:100%;max-height:480px"></p>')
       continue
     }
+    // report.js đặt mỗi ảnh trên một dòng riêng. Ảnh nằm trong câu sẽ bị ghi thành chữ và mất ảnh: từ chối.
+    if (/!\[[^\]]*\]\([^)]*\)/.test(line)) throw new Error('Ảnh phải nằm trên dòng riêng trong mô tả.')
     const heading = /^###\s+(.+)$/.exec(line)
     parts.push(heading ? '<p><strong>' + escape(heading[1]) + '</strong></p>' : '<p>' + escape(line) + '</p>')
   }

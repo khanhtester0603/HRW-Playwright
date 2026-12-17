@@ -7,6 +7,7 @@ const {parseParent, openSession, logout, verifyTarget, completeChildren} = requi
 const {formatEvidence} = require('./results')
 const {readSelection} = require('./report')
 const {loadHistory, decide} = require('./state')
+const {toHtml} = require('./task-operations')
 
 const ttl = 1800000
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -51,6 +52,8 @@ async function prepare(args, session, target, deps = {}) {
   for (const bug of selection) {
     const priority = (deps.priorityMap || session.api.priorityMap)?.[bug.severity]
     if (!Number.isInteger(priority)) throw new Error('Chưa xác minh priority.')
+    // Từ chối trước khi duyệt nếu mô tả không dựng được HTML giữ đủ ảnh (ảnh nằm trong câu).
+    toHtml(bug.content)
     const images = []
     for (const image of bug.images)
       images.push({stepIndex:image.stepIndex,bytes:await fs.readFile(image.path)})

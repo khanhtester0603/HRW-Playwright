@@ -694,7 +694,7 @@ test('DEPL-J08 Chương trình đã tạo', { tag: '@depl' }, async ({ as, verdi
   }, role);
   for (const c of ['Tên', 'Độ ưu tiên', 'Người tạo', 'Thời gian tạo', 'Trạng thái']) await verdict.check(() => expect(text).toContain(c), `Thiếu cột ${c}`);
   const label = { 0: 'Nháp', 1: 'Chờ duyệt', 2: 'Bị từ chối', 3: 'Đã ban hành' };
-  const list = await api.paging(`${PREFIX}${RUN}`);
+  const list = await api.runPrograms(RUN);
   const lines = text.split('\n');
   const checked = [];
   for (const prog of list.slice(0, 12)) {

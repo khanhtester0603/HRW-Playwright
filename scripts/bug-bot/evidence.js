@@ -61,6 +61,24 @@ function prepareMasks(authenticationSource) {
       marked.add(node.parentElement);
     }
   }
+  // Data split across nodes (nv<span>@</span>example.com) only appears in the
+  // rendered text of a common ancestor. Mask every element whose rendered text
+  // has more matches than its rendered children; if that element is <body>, no
+  // rectangle is safe, so drop the image.
+  if (personal.test(text)) {
+    const all = new RegExp(personal.source, 'giu');
+    const count = el => (el.innerText || '').match(all)?.length || 0;
+    const rendered = el => !el.matches('script, style, template, noscript') &&
+      (getComputedStyle(el).display === 'contents' || el.checkVisibility({ visibilityProperty: true }));
+    const covered = el => [...marked].some(mask => mask.contains(el));
+    for (const el of [document.body, ...document.body.querySelectorAll('*')]) {
+      if (covered(el) || (el !== document.body && !rendered(el))) continue;
+      const own = count(el);
+      if (!own || own <= [...el.children].filter(rendered).reduce((sum, child) => sum + count(child), 0)) continue;
+      if (el === document.body) return { skip: 'sensitive-text' };
+      marked.add(el);
+    }
+  }
   for (const el of marked) {
     if (getComputedStyle(el).display === 'contents') return { skip: 'unsafe-element' };
   }

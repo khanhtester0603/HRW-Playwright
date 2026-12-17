@@ -33,6 +33,19 @@ async function json(response, label) {
   return { status: response.status(), ok: response.ok(), body, label };
 }
 
+// Tên thuộc đúng lượt: khớp đầy đủ mã lượt, sau đó hết chuỗi hoặc một dấu cách.
+function isRunName(name, run) {
+  const value = String(name || '');
+  const base = `${PREFIX}${run}`;
+  return Boolean(run) && !/\s/.test(String(run)) && (value === base || value.startsWith(`${base} `));
+}
+
+// Tìm dòng còn sót của lượt trong văn bản trang: sau mã lượt không được là chữ/số nối tiếp (QA1 không khớp QA12),
+// nhưng vẫn bắt tên bị cắt hoặc có dấu câu ("AITEST DEPL QA1…").
+function runNamePattern(run) {
+  return new RegExp(`${PREFIX}${String(run).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_-])`, 'u');
+}
+
 function deployApi(request) {
   const get = async path => json(await request.get(`${API}/${path}`), path);
   return {
@@ -55,14 +68,22 @@ function deployApi(request) {
       if (!String(payload.name || '').startsWith(PREFIX)) throw new Error('Chỉ tạo chương trình tên bắt đầu "AITEST DEPL ".');
       return json(await request.post(`${API}/checklist/add`, { data: payload }), 'checklist/add');
     },
-    // Xoá theo id: chỉ khi tên (đọc lại từ server) bắt đầu "AITEST DEPL " hoặc rỗng (bản nháp do Nhân bản tạo).
-    remove: async (id, { allowUnnamed = false } = {}) => {
+    // Chương trình của đúng lượt `run`: "AITEST DEPL <run>" hoặc "AITEST DEPL <run> …". QA1 không khớp QA12.
+    runPrograms: async (run, pageSize = 50) => {
+      const r = await get(`checklist/pagingsetting?name=${encodeURIComponent(PREFIX + run)}&taskName=&page=1&page_size=${pageSize}`);
+      return (r.body.data || []).filter(x => isRunName(x.name, run));
+    },
+    // Xoá theo id sau khi đọc lại tên từ server ngay trước lệnh xoá.
+    // Có `run`: tên phải thuộc đúng lượt đó (tên có thể đã đổi sau khi truy vấn danh sách).
+    // Không có `run`: tên bắt đầu "AITEST DEPL ". `allowUnnamed`: chấp nhận tên rỗng (bản nháp do Nhân bản tạo).
+    remove: async (id, { allowUnnamed = false, run } = {}) => {
       const r = await get(`checklist/getbyid?id=${encodeURIComponent(id)}`);
       const program = r.body && r.body.data;
       if (!program) return { status: r.status, skipped: 'không còn trên server' };
       const name = program.name || '';
-      if (!(name.startsWith(PREFIX) || (allowUnnamed && !name))) {
-        throw new Error(`Từ chối xoá chương trình không thuộc DEPL: ${id} "${name}"`);
+      const owned = run === undefined ? name.startsWith(PREFIX) : isRunName(name, run);
+      if (!(owned || (allowUnnamed && !name))) {
+        throw new Error(`Từ chối xoá chương trình không thuộc ${run === undefined ? 'DEPL' : `lượt ${run}`}: ${id} "${name}"`);
       }
       const reason = program.status === 0 ? '' : `&reason=${encodeURIComponent(DELETE_REASON)}`;
       return json(await request.delete(`${API}/checklist/delete?id=${encodeURIComponent(id)}${reason}`), 'checklist/delete');
@@ -195,4 +216,4 @@ function scenario(kind, name, ctx) {
   }
 }
 
-module.exports = { deployApi, vnDay, item, round, scenario, stdItems, stdOffsets, TASKS, QUICK, FILE, PARENT };
+module.exports = { deployApi, isRunName, runNamePattern, vnDay, item, round, scenario, stdItems, stdOffsets, TASKS, QUICK, FILE, PARENT };

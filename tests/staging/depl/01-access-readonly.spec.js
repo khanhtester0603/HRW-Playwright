@@ -16,14 +16,15 @@ test('DEPL-00 chuẩn bị: dọn lượt cũ > 1 ngày, đọc cấu hình', { 
   const ctx = await programContext(api);
   verdict.note(`RUN ${RUN}; lọc hạn mặc định ${ctx.filterFrom} ngày trước → ${ctx.filterTo} ngày tới; isAllowEditResultJob=${ctx.allowEditResult}`);
   // Mục 5.6: lượt bị dừng giữa chừng → xoá mọi "AITEST DEPL <RUN cũ hơn 1 ngày>".
-  const old = (await api.paging(PREFIX)).filter(p => {
-    const m = String(p.name).match(/^AITEST DEPL (\d{12})\b/);
-    if (!m) return false;
+  // Quy tắc riêng của lượt cũ: mã lượt 12 chữ số (runStamp). Xoá với đúng mã đó để đọc lại tên ngay trước khi xoá.
+  const old = (await api.paging(PREFIX)).map(p => {
+    const m = String(p.name).match(/^AITEST DEPL (\d{12})(?: |$)/);
+    if (!m || m[1] === RUN) return null;
     const t = Date.UTC(+m[1].slice(0, 4), +m[1].slice(4, 6) - 1, +m[1].slice(6, 8), +m[1].slice(8, 10) - 7, +m[1].slice(10, 12));
-    return Date.now() - t > 24 * 3600 * 1000;
-  });
+    return Date.now() - t > 24 * 3600 * 1000 ? { ...p, oldRun: m[1] } : null;
+  }).filter(Boolean);
   for (const p of old) {
-    const r = await api.remove(p.id);
+    const r = await api.remove(p.id, { run: p.oldRun });
     verdict.note(`Dọn lượt cũ: ${p.name} (${p.id}) → ${r.status}`);
     state.addProgram({ run: 'cũ', name: p.name, id: p.id, status: `xoá khi dọn lượt cũ (${r.status})`, cleaned: true });
   }

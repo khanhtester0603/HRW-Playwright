@@ -1,8 +1,8 @@
 const { readFileSync, writeFileSync, existsSync } = require('node:fs');
 const { join } = require('node:path');
 const { test, expect, state, results, need, RUN_DIR } = require('../../../fixtures/depl/depl-test');
-const { RUN, PREFIX, DELETE_REASON, TEST_DATA_DOC, DOCS_DIR } = require('../../../fixtures/depl/depl-data');
-const { TASKS } = require('../../../fixtures/depl/depl-api');
+const { RUN, DELETE_REASON, TEST_DATA_DOC, TEST_CASES_DOC } = require('../../../fixtures/depl/depl-data');
+const { TASKS, runNamePattern } = require('../../../fixtures/depl/depl-api');
 const ui = require('../../../fixtures/depl/depl-ui');
 
 // DEPL nhóm 8 – K06 (xuất báo cáo, trước khi xoá), I12 (xoá P-STD đã ban hành), K05, rồi dọn dữ liệu (test data mục 5),
@@ -96,7 +96,10 @@ test('dọn dữ liệu lượt (test data mục 5) và ghi mục 6', { tag: '@d
   for (const p of s) {
     if (p.cleaned || !p.id) continue;
     try {
-      const r = await api.remove(p.id, { allowUnnamed: !!p.unnamed || /không tên/.test(p.name || '') });
+      // Chương trình của lượt này: đọc lại tên ngay trước khi xoá, phải đúng mã lượt (QA1 không khớp QA12).
+      // Bản nháp không tên và chương trình của lượt cũ (run khác) giữ quy tắc riêng.
+      const ownRun = !p.run || p.run === RUN;
+      const r = await api.remove(p.id, { allowUnnamed: !!p.unnamed || /không tên/.test(p.name || ''), ...(ownRun && { run: RUN }) });
       const gone = !(await api.programRaw(p.id)).body?.data;
       state.addProgram({ id: p.id, cleaned: gone, status: gone ? `${p.status || ''} → đã xoá khi dọn` : p.status });
       log.push(`${p.id} ${r.status ?? r.skipped} ${gone ? 'đã xoá' : 'CÒN'}`);
@@ -105,17 +108,16 @@ test('dọn dữ liệu lượt (test data mục 5) và ghi mục 6', { tag: '@d
     }
   }
   // Còn sót theo tên của lượt (ví dụ bản nháp trùng do lưu nháp 2 lần ở B02).
-  for (const p of await api.paging(`${PREFIX}${RUN}`, 200)) {
-    if (!String(p.name).startsWith(`${PREFIX}${RUN}`)) continue;
-    const r = await api.remove(p.id);
+  for (const p of await api.runPrograms(RUN, 200)) {
+    const r = await api.remove(p.id, { run: RUN });
     state.addProgram({ id: p.id, name: p.name, status: 'Sót theo tên → đã xoá khi dọn', cleaned: true });
     log.push(`sót ${p.id} → ${r.status}`);
   }
   test.info().annotations.push({ type: 'dọn', description: log.join('; ') });
-  expect(await api.paging(`${PREFIX}${RUN}`, 200), 'pagingsetting trả rỗng').toEqual([]);
+  expect(await api.runPrograms(RUN, 200), 'pagingsetting trả rỗng').toEqual([]);
   const d = await as('duyet1');
   await ui.openApprovalList(d, 'Tất cả');
-  expect(await mainText(d), 'Công việc cần duyệt không còn dòng của lượt').not.toContain(`${PREFIX}${RUN}`);
+  expect(await mainText(d), 'Công việc cần duyệt không còn dòng của lượt').not.toMatch(runNamePattern(RUN));
   writeSection6();
   writeResults();
 });
@@ -137,7 +139,7 @@ function writeSection6() {
 
 function writeResults() {
   const r = results.all();
-  const tcDoc = join(DOCS_DIR, 'test-cases-trien-khai-chuong-trinh.md');
+  const tcDoc = TEST_CASES_DOC;
   const all = existsSync(tcDoc) ? [...readFileSync(tcDoc, 'utf8').matchAll(/^\| ?(DEPL-[A-Z]\d{2}) \| ([^|]+)\|/gm)].map(m => [m[1], m[2].trim()]) : Object.keys(r).map(k => [k, '']);
   const lines = ['| ID | Tên | Kết quả | Ghi chú |', '|---|---|---|---|'];
   for (const [id, name] of all) {

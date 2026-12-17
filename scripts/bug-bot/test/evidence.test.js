@@ -199,3 +199,66 @@ test('API step skips UI screenshot and records new soft failures only', async ()
   assert.equal(rows[1].screenshotSkipped, 'api-only');
   assert.equal(rows[1].url, 'https://local.test/call/example');
 });
+
+test('evidence / R12 che dữ liệu cá nhân bị chia giữa nhiều phần tử', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'shots-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const previous = process.env.HRW_STEP_SHOTS;
+  t.after(() => previous === undefined ? delete process.env.HRW_STEP_SHOTS : process.env.HRW_STEP_SHOTS = previous);
+  process.env.HRW_STEP_SHOTS = '1';
+  const info = { project: { name: 'local' }, testId: 'id', retry: 0,
+    outputPath: name => path.join(dir, name),
+    attach: async (name, options) => { if (options.body) fs.writeFileSync(info.outputPath(name), options.body); } };
+  const step = createStepWithShot({ info: () => info, step: (_, fn) => fn() });
+  const page = await browser.newPage();
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }));
+  await page.goto('http://local.test/form');
+  let index = 0;
+  async function run(html) {
+    await page.setContent(html);
+    await step(page, 'Save', async () => {}, { role: 'qc' });
+    return JSON.parse(fs.readFileSync(info.outputPath('step-' + ++index + '.json')));
+  }
+  const rows = [
+    ['mail1', 'nv<span>@example.com</span>'],
+    ['mail2', '<span>nv@</span><span>example.com</span>'],
+    ['tel', '<span>0912</span> <span>345</span> <b>678</b>'],
+    ['digits', 'Mã <span>12345</span><span>6789</span>'],
+    ['mixed', '<span>a@b.c</span> và <i>nv</i><i>@x.vn</i>'],
+    ['plain', '<span>Lưu</span> <span>thành công</span> <i>12</i><i>345</i>'],
+  ];
+  const css = '<style>body{margin:0}body>div{display:block;width:300px;height:32px;margin:0}</style>';
+  const html = css + rows.map(([id, body]) => `<div id=${id}>${body}</div>`).join('') +
+    '<div id=hidden><span>nv</span><script>"@a.b"</script><span>Ẩn</span></div>';
+  const metadata = await run(html);
+  assert.ok(metadata.screenshot, JSON.stringify(metadata));
+  assert.equal(await page.locator('[data-bot-mask]').count(), 0);
+  const png = fs.readFileSync(info.outputPath(metadata.screenshot)).toString('base64');
+  const covered = await page.evaluate(async ({ data, ids }) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + data;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    return ids.map(id => {
+      const { x, y, width, height } = document.getElementById(id).getBoundingClientRect();
+      const pixels = ctx.getImageData(x, y, width, height).data;
+      const magenta = pixels.every((v, i) => v === [255, 0, 255, 255][i % 4]);
+      return magenta;
+    });
+  }, { data: png, ids: [...rows.map(([id]) => id), 'hidden'] });
+  // Ảnh gốc của bản tái hiện (email chia hai span) trước đây giữ nguyên chữ; nay phủ kín dòng chứa email.
+  assert.deepEqual(covered, [true, true, true, true, true, false, false]);
+  // Chỉ <body> chứa trọn giá trị: không có vùng che an toàn nên bỏ ảnh và ghi lý do.
+  for (const body of ['nv<span>@example.com</span>', '0912 <span>345 678</span><div>Lưu</div>']) {
+    const skipped = await run(body);
+    assert.equal(skipped.screenshotSkipped, 'sensitive-text');
+    assert.ok(!fs.existsSync(info.outputPath('step-' + index + '.png')));
+  }
+  assert.equal(await page.locator('[data-bot-mask]').count(), 0);
+});

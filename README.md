@@ -369,15 +369,19 @@ DEPL_ALLOW_WRITE=1 npm run test:depl
 
 Lệnh chọn tag `@depl` và dùng một worker. Fixture chặn trước khi đăng nhập nếu thiếu cờ hoặc dùng nhiều worker. Phiên đăng nhập được lưu trong thư mục tạm riêng của hệ điều hành với quyền 0700, file 0600 và thời hạn tối đa 60 phút. Các kết quả trong `.depl-run/` vẫn dùng được khi tiếp tục cùng `DEPL_RUN`.
 
+Bộ DEPL cần thư mục tài liệu `docs/DEPL` (test data, test case và 10 file trong `data/`). Thư mục này là tài liệu nội bộ, không theo dõi trong Git. Trên checkout sạch, đặt `DEPL_DOCS_DIR` trỏ tới bản đầy đủ. Fixture dừng trước khi đăng nhập hoặc ghi dữ liệu, kể cả bước dọn lượt cũ, nếu thiếu hoặc rỗng bất kỳ file nào và liệt kê các file thiếu. Không đưa tài liệu riêng hoặc dữ liệu thật vào Git.
+
+Trước khi ghi, fixture đọc toàn bộ nhân viên DP-AITEST-1 qua mọi trang của HR API. Lượt chạy dừng nếu có người ngoài nhóm AITEST hoặc không chứng minh được danh sách đầy đủ (trang lỗi, trang lặp, tổng số lệch). Chỉ kết quả đạt sau khi đọc hết mới được giữ 30 phút. Khi dọn, BOT chỉ xoá chương trình có tên đúng `AITEST DEPL <RUN>` hoặc `AITEST DEPL <RUN> …` và đọc lại tên ngay trước khi xoá. Mã `QA1` không khớp `QA12`. Bản nháp không tên và lượt cũ quá một ngày giữ quy tắc riêng.
+
 Mỗi lần thử ghi nhận kết quả riêng. Khi nhiều test cùng báo lỗi một mã DEPL, báo cáo BOT giữ một mục trong mỗi project và lượt chạy, ưu tiên lần có nhiều ảnh hơn rồi đến số bước. Số test thất bại có thể lớn hơn số bug.
 
 ## BOT ghi lỗi từ Playwright
 
 `bug:report` xử lý dữ liệu cục bộ. `bug:log` kết nối Task thật. Chỉ dùng `--yes --plan` khi được phép ghi và QC đã duyệt mã tương ứng. Cleanup cần xác nhận riêng.
 
-Đặt `HRW_STEP_SHOTS=1` khi chạy Playwright để thu ảnh các bước dùng `stepWithShot(page, title, fn, {role})`. BOT che có chọn lọc media, ô nhạy cảm và dữ liệu giống thông tin cá nhân. BOT bỏ ảnh nếu phát hiện bí mật hoặc không thể che an toàn. Bước chỉ kiểm tra API có thể dùng `apiPath` để ghi URL và bỏ ảnh giao diện. Kiểm tra bằng chứng trước khi duyệt, kể cả ảnh fail mặc định và trace Playwright nằm ngoài bộ lọc.
+Đặt `HRW_STEP_SHOTS=1` khi chạy Playwright để thu ảnh các bước dùng `stepWithShot(page, title, fn, {role})`. BOT che có chọn lọc media, ô nhạy cảm và dữ liệu giống thông tin cá nhân. Dữ liệu bị chia giữa nhiều phần tử, ví dụ email tách hai thẻ `span`, được che theo phần tử chứa trọn giá trị. BOT bỏ ảnh nếu phát hiện bí mật hoặc không thể che an toàn. Bước chỉ kiểm tra API có thể dùng `apiPath` để ghi URL và bỏ ảnh giao diện. Kiểm tra bằng chứng trước khi duyệt, kể cả ảnh fail mặc định và trace Playwright nằm ngoài bộ lọc.
 
-Báo cáo và bảng chạy thử hiển thị số ảnh theo bước cùng lý do bỏ qua. Báo cáo cũ có thể thiếu metadata. Kiểm tra riêng trạng thái ghi task và số bước thiếu ảnh trên Task. BOT kiểm tra từng PNG tối đa 15 MiB và đối chiếu SHA-256 khi đọc lại. Kế hoạch tạo task có ảnh trên production bị chặn tới khi xác minh CDN.
+Báo cáo và bảng chạy thử hiển thị số ảnh theo bước cùng lý do bỏ qua. Báo cáo cũ có thể thiếu metadata. Kiểm tra riêng trạng thái ghi task và số bước thiếu ảnh trên Task. BOT kiểm tra từng PNG tối đa 15 MiB và đối chiếu SHA-256 khi đọc lại. Kế hoạch tạo task có ảnh trên production bị chặn tới khi xác minh CDN. Trong report, ảnh gõ cùng dòng chữ (ví dụ `Evidence ![](img/BUG-01-step-1.png)`) được tách ra dòng riêng khi đọc để Task chèn đủ ảnh. Mô tả còn ảnh nằm trong câu bị từ chối ngay khi chạy thử.
 
 Để xem trước bằng tài khoản ZUIZUI mặc định trên staging, cấu hình `ZUIZUI_USERNAME`, `ZUIZUI_PASSWORD`, `ZUIZUI_USER_ID`, `ZUIZUI_ORG_ID` và nếu cần `ZUIZUI_COMPANY` trong `.env.zuizui.local`. Chế độ này chỉ đọc, không lưu phiên, không cấp mã duyệt và không ghi đè `plan.json`. Đặt `REPORT` và `PARENT` như hướng dẫn dưới đây trước khi chạy.
 
