@@ -1,4 +1,5 @@
 const { test, expect } = require('../../../fixtures/shift-test');
+const { annotateShift, stepWithShot } = require('./evidence');
 const { DEPTS } = require('../../../fixtures/shift-data');
 const {
   route, gotoShift, waitForApi, apiGet, text,
@@ -17,7 +18,8 @@ const items = json => {
 
 test.describe('SHIFT · Quản lý đơn vị (Admin)', TAG, () => {
   test('SHIFT-M01 · Admin mở 6 trang quản lý: cột, bộ lọc, nút (không bấm)', async ({ adminPage: page }) => {
-    await test.step('Nhân viên', async () => {
+    annotateShift('SHIFT-M01', 'Major', 'Sáu trang quản lý hiện đúng cột, bộ lọc và nút, không phát sinh yêu cầu ghi.', 'Admin, nhóm Quản lý đơn vị');
+    await stepWithShot(page, 'Nhân viên', async () => {
       const p = new SupervisorEmployeesPage(page);
       const res = await waitForApi(page, 'supervisor/employees/list', () => p.goto());
       expect(res.url.searchParams.get('isCheckSXCCSupervisor')).toBe('true');
@@ -29,8 +31,8 @@ test.describe('SHIFT · Quản lý đơn vị (Admin)', TAG, () => {
       for (const col of ['Nhân viên', 'Loại quá trình', 'Trạng thái làm việc', 'Đơn vị', 'Vị trí công việc', 'Quản lý trực tiếp']) {
         await expect.soft(text(p.main, col).first(), `Cột ${col}`).toBeVisible();
       }
-    });
-    await test.step('Duyệt công', async () => {
+    }, { role: 'admin' });
+    await stepWithShot(page, 'Duyệt công', async () => {
       const p = new TimekeepingApprovalPage(page);
       const res = await waitForApi(page, 'supervisor/approve/list', () => p.goto());
       expect(res.url.searchParams.get('isGetByRole')).toBe('true');
@@ -38,33 +40,33 @@ test.describe('SHIFT · Quản lý đơn vị (Admin)', TAG, () => {
       await expect(p.headers.nth(0)).toHaveText('Nhân viên');
       await expect(p.headers.nth(1)).toHaveText(/Công đã duyệt\/\s*Công đã chấm/);
       await expect(p.headers).toHaveCount(9);
-    });
-    await test.step('Duyệt phép', async () => {
+    }, { role: 'admin' });
+    await stepWithShot(page, 'Duyệt phép', async () => {
       const p = new LeaveApprovalPage(page);
       await p.goto();
       await expect(page).toHaveURL(/departmentId=\d+/);
       for (const f of LeaveApprovalPage.FILTERS) await expect.soft(text(p.main, f).first(), `Bộ lọc ${f}`).toBeVisible();
       await expect(p.headers.filter({ hasText: /\S/ })).toHaveText(LeaveApprovalPage.COLUMNS);
-    });
-    await test.step('Duyệt yêu cầu công phép', async () => {
+    }, { role: 'admin' });
+    await stepWithShot(page, 'Duyệt yêu cầu công phép', async () => {
       const p = new EmployeeRequestPage(page);
       await waitForApi(page, 'supervisor/employeerequest/paging', () => p.goto());
       for (const f of EmployeeRequestPage.FILTERS) await expect.soft(text(p.main, f).first(), `Bộ lọc ${f}`).toBeVisible();
       await expect(p.headers).toHaveText(EmployeeRequestPage.COLUMNS);
-    });
-    await test.step('Cấp lại mật khẩu', async () => {
+    }, { role: 'admin' });
+    await stepWithShot(page, 'Cấp lại mật khẩu', async () => {
       const p = new PasswordResetPage(page);
       await waitForApi(page, 'employeerequest/managed', () => p.goto());
       await expect(p.issueNew).toBeVisible();
       await expect(p.headers).toHaveText(PasswordResetPage.COLUMNS);
-    });
-    await test.step('Quản lý làm thêm', async () => {
+    }, { role: 'admin' });
+    await stepWithShot(page, 'Quản lý làm thêm', async () => {
       const p = new OvertimeManagePage(page);
       await p.goto();
       await expect(p.tab('Tất cả')).toBeVisible({ timeout: 30_000 });
       for (const t of OvertimeManagePage.TABS) await expect.soft(p.tab(t), `Tab ${t}`).toBeVisible();
       for (const b of [p.import, p.export, p.createApprove, p.search, p.dateFilter]) await expect(b).toBeVisible();
-    });
+    }, { role: 'admin' });
     expect(page.blockedWrites).toEqual([]);
   });
 
@@ -83,22 +85,23 @@ test.describe('SHIFT · Quản lý đơn vị (Admin)', TAG, () => {
 
 test.describe('SHIFT · Quản lý đơn vị (QLĐV)', TAG, () => {
   test('SHIFT-R06 · QLĐV chỉ thấy NV/phiếu của DP-AITEST-1', async ({ managerPage: page }) => {
-    await test.step('Nhân viên', async () => {
+    annotateShift('SHIFT-R06', 'High', 'Danh sách nhân viên và phiếu chỉ thuộc đơn vị đang quản lý.', `QLĐV ${DEPTS.aitest.name}`);
+    await stepWithShot(page, 'Nhân viên', async () => {
       const p = new SupervisorEmployeesPage(page);
       const res = await waitForApi(page, 'supervisor/employees/list', () => p.goto());
       const list = items(res.json);
       expect(list.length).toBeGreaterThan(0);
       for (const e of list) expect.soft(JSON.stringify(e), `${e.userId} thuộc ${DEPTS.aitest.name}`).toContain(DEPTS.aitest.name);
       expect(await p.count()).toBe(list.length);
-    });
-    await test.step('Duyệt công', async () => {
+    }, { role: 'manager' });
+    await stepWithShot(page, 'Duyệt công', async () => {
       const p = new TimekeepingApprovalPage(page);
       const res = await waitForApi(page, 'supervisor/approve/list', () => p.goto());
       expect(res.url.searchParams.get('departmentIds')).toBe(String(DEPTS.aitest.id));
       await expect(p.rows.first()).toBeVisible();
       for (const row of await p.rows.all()) await expect.soft(row).toContainText(DEPTS.aitest.name);
-    });
-    await test.step('Duyệt phép', async () => {
+    }, { role: 'manager' });
+    await stepWithShot(page, 'Duyệt phép', async () => {
       const p = new LeaveApprovalPage(page);
       await p.goto();
       await expect(page).toHaveURL(new RegExp(`departmentId=${DEPTS.aitest.id}`));
@@ -106,13 +109,13 @@ test.describe('SHIFT · Quản lý đơn vị (QLĐV)', TAG, () => {
       for (const row of await p.rows.all()) {
         if ((await row.getByRole('columnheader').count()) === 0) await expect.soft(row).toContainText(DEPTS.aitest.name);
       }
-    });
-    await test.step('Duyệt yêu cầu công phép', async () => {
+    }, { role: 'manager' });
+    await stepWithShot(page, 'Duyệt yêu cầu công phép', async () => {
       const p = new EmployeeRequestPage(page);
       const res = await waitForApi(page, 'supervisor/employeerequest/paging', () => p.goto());
       expect(res.json?.error).toBeFalsy();
       for (const r of items(res.json)) expect.soft(JSON.stringify(r)).toContain(DEPTS.aitest.name);
-    });
+    }, { role: 'manager' });
   });
 
   test('SHIFT-R09 · QLĐV mở kỳ hiện tại của đơn vị mình (DP-AITEST-1), chỉ chọn được đơn vị mình quản lý', async ({ managerPage: page }) => {
@@ -151,19 +154,24 @@ test.describe('SHIFT · Quản lý đơn vị (QLĐV)', TAG, () => {
   });
 
   test('SHIFT-R14 · Cấp lại mật khẩu: QLĐV chỉ có nút "Cấp mật khẩu mới" (không bấm); Admin có nút này', async ({ as }) => {
+    annotateShift('SHIFT-R14', 'Major', 'Cả hai vai trò thấy Cấp mật khẩu mới, QLĐV không thấy Cấp mật khẩu.', 'QLĐV và Admin, chỉ xem nút');
     const manager = await as('manager');
-    const pm = new PasswordResetPage(manager);
-    await pm.goto();
-    await expect(pm.issueNew).toBeVisible();
-    await expect(pm.issue).toHaveCount(0);
-    await expect(pm.headers).toHaveText(PasswordResetPage.COLUMNS);
+    await stepWithShot(manager, 'Kiểm tra nút của QLĐV', async () => {
+      const pm = new PasswordResetPage(manager);
+      await pm.goto();
+      await expect(pm.issueNew).toBeVisible();
+      await expect(pm.issue).toHaveCount(0);
+      await expect(pm.headers).toHaveText(PasswordResetPage.COLUMNS);
+    }, { role: 'manager' });
 
     const admin = await as('admin');
-    const pa = new PasswordResetPage(admin);
-    await pa.goto();
-    await expect(pa.issueNew).toBeVisible();
-    if (!(await pa.issue.count())) {
-      test.info().annotations.push({ type: 'CXN', description: 'Admin hiện chỉ có 1 nút "Cấp mật khẩu mới" (tài liệu 5.7/10.4 #6 ghi Admin có thêm "Cấp mật khẩu").' });
-    }
+    await stepWithShot(admin, 'Kiểm tra nút của Admin', async () => {
+      const pa = new PasswordResetPage(admin);
+      await pa.goto();
+      await expect(pa.issueNew).toBeVisible();
+      if (!(await pa.issue.count())) {
+        test.info().annotations.push({ type: 'CXN', description: 'Admin hiện chỉ có 1 nút "Cấp mật khẩu mới" (tài liệu 5.7/10.4 #6 ghi Admin có thêm "Cấp mật khẩu").' });
+      }
+    }, { role: 'admin' });
   });
 });

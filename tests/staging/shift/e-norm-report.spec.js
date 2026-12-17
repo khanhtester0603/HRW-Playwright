@@ -1,4 +1,5 @@
 const { test, expect } = require('../../../fixtures/shift-test');
+const { annotateShift, stepWithShot } = require('./evidence');
 const {
   route, gotoShift, waitForApi, text,
   NormPeriodListPage, NormPeriodDetailPage, NormGroupPage, NormGroupForm, DepartmentReportPage, WorkingHoursStatePage,
@@ -96,34 +97,44 @@ test.describe('SHIFT · Báo cáo', TAG, () => {
   });
 
   test('SHIFT-B02 · Báo cáo trạng thái công gửi đúng khoảng thời gian trên API [SHIFT-BUG-03]', async ({ adminPage: page }) => {
-    const state = new WorkingHoursStatePage(page);
-    const res = await waitForApi(page, 'shift_arrange/report/units/workinghours', () => state.goto());
-    await expect(state.filter).toBeVisible();
-    await expect(state.headers).toHaveText(WorkingHoursStatePage.COLUMNS);
-    // Chỉ phần assert tham số ngày là lỗi đã biết; lỗi ở các bước trên vẫn làm test fail thật.
-    test.fail(true, 'SHIFT-BUG-03: report/units/workinghours nhận fromDate=undefined&toDate=undefined, mọi đơn vị = 0.');
-    expect(res.url.searchParams.get('fromDate')).toMatch(/^\d{4}-\d{2}-\d{2}/);
-    expect(res.url.searchParams.get('toDate')).toMatch(/^\d{4}-\d{2}-\d{2}/);
+    annotateShift('SHIFT-B02', 'Major', 'fromDate và toDate có định dạng YYYY-MM-DD.', 'Admin, báo cáo trạng thái công, bộ lọc mặc định');
+    await stepWithShot(page, 'Kiểm tra ngày gửi lên API báo cáo trạng thái công', async () => {
+      const state = new WorkingHoursStatePage(page);
+      const res = await waitForApi(page, 'shift_arrange/report/units/workinghours', () => state.goto());
+      await expect(state.filter).toBeVisible();
+      await expect(state.headers).toHaveText(WorkingHoursStatePage.COLUMNS);
+      // Chỉ phần assert tham số ngày là lỗi đã biết; lỗi ở các bước trên vẫn làm test fail thật.
+      test.fail(true, 'SHIFT-BUG-03: report/units/workinghours nhận fromDate=undefined&toDate=undefined, mọi đơn vị = 0.');
+      expect(res.url.searchParams.get('fromDate')).toMatch(/^\d{4}-\d{2}-\d{2}/);
+      expect(res.url.searchParams.get('toDate')).toMatch(/^\d{4}-\d{2}-\d{2}/);
+    }, { role: 'admin' });
   });
 
   test('SHIFT-B03 · Giờ công đã duyệt khớp giữa tab Tổng quan (Tháng) và Giờ công theo nhân viên [SHIFT-BUG-06]', async ({ adminPage: page }) => {
+    annotateShift('SHIFT-B03', 'Major', 'Giờ đã duyệt ở Tổng quan (Tháng) khớp tổng theo nhân viên (chờ PO xác nhận).', 'Admin, báo cáo giờ công của đơn vị mặc định');
     const report = new DepartmentReportPage(page);
-    await report.goto();
-    await report.mode('Tháng').click();
-    // Chế độ "Tháng" tính ở client (không gọi API): chờ nhãn "Tổng số giờ công đã duyệt" có số.
-    await expect.poll(() => report.overviewValue('Tổng số giờ công đã duyệt'), { message: 'Tổng quan (Tháng) hiện số giờ đã duyệt', timeout: 15_000 }).not.toBeNaN();
-    const overview = await report.overviewValue('Tổng số giờ công đã duyệt');
-    await waitForApi(page, 'shift_arrange/report/employees/workinghours', () => report.tab('Giờ công theo nhân viên').click());
-    await expect.poll(async () => (await report.employeeTotals()).approved, { message: 'Dòng Tổng cộng có số Đã duyệt', timeout: 15_000 }).not.toBeNaN();
-    const totals = await report.employeeTotals();
-    await report.tab('Giờ công so với định biên').click();
-    const norm = await report.normTotals();
-    test.info().annotations.push({
-      type: 'CXN',
-      description: `Đơn vị ${await report.unit.inputValue()}: Tổng quan (Tháng) đã duyệt = ${overview}h; theo NV đã duyệt = ${totals.approved}h; so với định biên MTD = ${norm.mtd}h (tài liệu 9.1 #2).`,
-    });
-    // Điểm Cần xác nhận (tài liệu 9.1 #2), chờ PO: chỉ assert so khớp là lỗi đã biết. Khi PO chốt/sửa thì bỏ test.fail.
-    test.fail(true, 'SHIFT-BUG-06: giờ công đã duyệt lệch giữa Tổng quan (Tháng) và Giờ công theo nhân viên (tài liệu 9.1 #2).');
-    expect(overview, 'Tổng quan (Tháng) = Tổng cộng Đã duyệt theo NV').toBe(totals.approved);
+    const overview = await stepWithShot(page, 'Đọc giờ đã duyệt ở Tổng quan (Tháng)', async () => {
+      await report.goto();
+      await report.mode('Tháng').click();
+      // Chế độ "Tháng" tính ở client (không gọi API): chờ nhãn "Tổng số giờ công đã duyệt" có số.
+      await expect.poll(() => report.overviewValue('Tổng số giờ công đã duyệt'), { message: 'Tổng quan (Tháng) hiện số giờ đã duyệt', timeout: 15_000 }).not.toBeNaN();
+      return report.overviewValue('Tổng số giờ công đã duyệt');
+    }, { role: 'admin' });
+    const totals = await stepWithShot(page, 'Đọc tổng giờ đã duyệt theo nhân viên', async () => {
+      await waitForApi(page, 'shift_arrange/report/employees/workinghours', () => report.tab('Giờ công theo nhân viên').click());
+      await expect.poll(async () => (await report.employeeTotals()).approved, { message: 'Dòng Tổng cộng có số Đã duyệt', timeout: 15_000 }).not.toBeNaN();
+      return report.employeeTotals();
+    }, { role: 'admin' });
+    await stepWithShot(page, 'Đọc định biên và đối chiếu giờ đã duyệt giữa các tab', async () => {
+      await report.tab('Giờ công so với định biên').click();
+      const norm = await report.normTotals();
+      test.info().annotations.push({
+        type: 'CXN',
+        description: `Đơn vị ${await report.unit.inputValue()}: Tổng quan (Tháng) đã duyệt = ${overview}h; theo NV đã duyệt = ${totals.approved}h; so với định biên MTD = ${norm.mtd}h (tài liệu 9.1 #2).`,
+      });
+      // Điểm Cần xác nhận (tài liệu 9.1 #2), chờ PO: chỉ assert so khớp là lỗi đã biết. Khi PO chốt/sửa thì bỏ test.fail.
+      test.fail(true, 'SHIFT-BUG-06: giờ công đã duyệt lệch giữa Tổng quan (Tháng) và Giờ công theo nhân viên (tài liệu 9.1 #2).');
+      expect(overview, 'Tổng quan (Tháng) = Tổng cộng Đã duyệt theo NV').toBe(totals.approved);
+    }, { role: 'admin' });
   });
 });

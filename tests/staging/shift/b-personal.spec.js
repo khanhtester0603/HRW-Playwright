@@ -1,4 +1,5 @@
 const { test, expect } = require('../../../fixtures/shift-test');
+const { annotateShift, stepWithShot } = require('./evidence');
 const { PEOPLE } = require('../../../fixtures/shift-data');
 const {
   route, gotoShift, captureWrites, waitForApi, columnHeaders,
@@ -170,11 +171,14 @@ test.describe('SHIFT · Trang cá nhân', TAG, () => {
   });
 
   test('SHIFT-P08b · API lịch sử phép gửi query đúng cú pháp (một dấu ?) [SHIFT-BUG-02]', async ({ adminPage: page }) => {
-    const request = page.waitForRequest(r => r.url().includes('me/leave/history'), { timeout: 30_000 });
-    await gotoShift(page, route('myLeaves').path);
-    const url = (await request).url();
-    test.fail(true, 'SHIFT-BUG-02: me/leave/history?fromDate=…&toDate=…?page=1& có hai dấu "?" nên page bị gộp vào toDate.');
-    expect((url.match(/\?/g) || []).length, url.replace(/_hid=[^&]+/, '_hid=…')).toBe(1);
+    annotateShift('SHIFT-P08b', 'Minor', 'URL lịch sử phép chỉ có một dấu hỏi tách phần truy vấn.', 'Admin, me/leave/history');
+    await stepWithShot(page, 'Mở Nghỉ phép và kiểm tra truy vấn lịch sử', async () => {
+      const request = page.waitForRequest(r => r.url().includes('me/leave/history'), { timeout: 30_000 });
+      await gotoShift(page, route('myLeaves').path);
+      const url = (await request).url();
+      test.fail(true, 'SHIFT-BUG-02: me/leave/history?fromDate=…&toDate=…?page=1& có hai dấu "?" nên page bị gộp vào toDate.');
+      expect((url.match(/\?/g) || []).length, url.replace(/_hid=[^&]+/, '_hid=…')).toBe(1);
+    }, { role: 'admin' });
   });
 
   test('SHIFT-P09 · Thu nhập (NV): bộ lọc Kỳ lương, bảng 1 dòng của chính mình', async ({ employeePage: page }) => {

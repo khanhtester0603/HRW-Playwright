@@ -1,4 +1,5 @@
 const { test, expect } = require('../../../fixtures/shift-test');
+const { annotateShift, stepWithShot } = require('./evidence');
 const {
   SHIFT_ROUTES, SIDEBAR_GROUPS, route, gotoShift, pageTitle, expectPermissionDenied, expectRedirectToCalendar, ShiftSidebar,
   waitForApi, apiGet,
@@ -54,19 +55,22 @@ test.describe('SHIFT · Sidebar theo vai trò', TAG, () => {
   });
 
   test('SHIFT-R02b · Link "Vào kỳ chia ca" của QLĐV trỏ tới kỳ hiện tại của đơn vị [SHIFT-BUG-07]', async ({ as }) => {
+    annotateShift('SHIFT-R02b', 'Major', 'Ẩn link nếu chưa có kỳ, nếu có link thì trỏ đúng kỳ hiện tại.', 'QLĐV DP-AITEST-1, campaign/latest');
     test.skip(!(await isAitestUnitConfigured(as)), 'DP-AITEST-1 chưa có trong Đơn vị chia ca: QLĐV không có link vào kỳ.');
     const page = await as('manager');
-    const latest = await waitForApi(page, 'shift_arrange/campaign/latest/', () => gotoShift(page, route('calendarEmployee').path));
-    const latestId = latest.json?.data?.id;
-    // Khi kỳ hiện tại chưa đồng bộ đơn vị của QLĐV, campaign/latest trả "Chưa có dữ liệu kỳ" mà link vẫn hiện (href .../undefined).
-    test.fail(!latestId, `SHIFT-BUG-07: campaign/latest trả "${latest.json?.message}" nhưng sidebar vẫn hiện link "Vào kỳ chia ca" trỏ tới /shift/campaign/detail/undefined.`);
-    const sidebar = new ShiftSidebar(page);
-    await sidebar.expand();
-    if (!latestId) {
-      await expect(sidebar.campaignShortcut, 'Chưa có kỳ thì không hiện link vào kỳ').toHaveCount(0, { timeout: 5_000 });
-    } else if (await sidebar.campaignShortcut.count()) {
-      await expect(sidebar.campaignShortcut).toHaveAttribute('href', `/shift/campaign/detail/${latestId}`);
-    }
+    await stepWithShot(page, 'Mở lịch và đối chiếu link vào kỳ chia ca', async () => {
+      const latest = await waitForApi(page, 'shift_arrange/campaign/latest/', () => gotoShift(page, route('calendarEmployee').path));
+      const latestId = latest.json?.data?.id;
+      // Khi kỳ hiện tại chưa đồng bộ đơn vị của QLĐV, campaign/latest trả "Chưa có dữ liệu kỳ" mà link vẫn hiện (href .../undefined).
+      test.fail(!latestId, `SHIFT-BUG-07: campaign/latest trả "${latest.json?.message}" nhưng sidebar vẫn hiện link "Vào kỳ chia ca" trỏ tới /shift/campaign/detail/undefined.`);
+      const sidebar = new ShiftSidebar(page);
+      await sidebar.expand();
+      if (!latestId) {
+        await expect(sidebar.campaignShortcut, 'Chưa có kỳ thì không hiện link vào kỳ').toHaveCount(0, { timeout: 5_000 });
+      } else if (await sidebar.campaignShortcut.count()) {
+        await expect(sidebar.campaignShortcut).toHaveAttribute('href', `/shift/campaign/detail/${latestId}`);
+      }
+    }, { role: 'manager' });
   });
 
   test('SHIFT-R03 · Nhân viên chỉ thấy nhóm Cá nhân', async ({ employeePage: page }) => {
@@ -123,28 +127,31 @@ test.describe('SHIFT-R05 · NV vào trang quản lý phải bị chặn', TAG, (
   for (const { key, buttons } of MANAGER_PAGES_OPEN_FOR_EMPLOYEE) {
     const r = route(key);
     test(`SHIFT-R05 · NV → ${r.path} chuyển /permission, không hiện nút thao tác [SHIFT-BUG-01]`, async ({ employeePage: page }) => {
-      await gotoShift(page, r.path);
-      // Chờ một trong hai trạng thái: trang quản lý render xong (tiêu đề) HOẶC đã bị chuyển sang /permission.
-      // Không chờ cố định; không ép tiêu đề trước, để khi SHIFT-BUG-01 được sửa test không đỏ sai chỗ.
-      let landed;
-      await expect(async () => {
-        if (new URL(page.url()).pathname === '/permission') { landed = 'permission'; return; }
-        await expect(pageTitle(page)).toHaveText(r.title, { timeout: 1_000 });
-        landed = 'manager';
-      }, `Mở ${r.path}: hiện tiêu đề "${r.title}" hoặc chuyển /permission`).toPass({ timeout: 20_000 });
-      if (landed === 'manager') {
-        // Trang quản lý thật sự mở cho NV: lỗi đã biết. Lỗi ở bước mở trang phía trên vẫn làm test fail thật.
-        test.fail(true, 'SHIFT-BUG-01: trang quản lý vẫn mở cho NV (chỉ báo toast), nút thao tác vẫn hiện.');
-      } else {
-        test.info().annotations.push({
-          type: 'note',
-          description: 'SHIFT-BUG-01 có vẻ đã được sửa: NV bị chuyển sang /permission. Cân nhắc cập nhật danh sách lỗi đã biết.',
-        });
-      }
-      for (const name of buttons) {
-        await expect.soft(page.getByRole('button', { name, exact: true }), `Không hiện nút ${name}`).toBeHidden();
-      }
-      await expectPermissionDenied(page);
+      annotateShift('SHIFT-R05', 'High', 'Chuyển đến /permission và không hiện nút thao tác.', `NV mở trực tiếp ${r.path}`);
+      await stepWithShot(page, `Kiểm tra quyền truy cập ${r.menu}`, async () => {
+        await gotoShift(page, r.path);
+        // Chờ một trong hai trạng thái: trang quản lý render xong (tiêu đề) HOẶC đã bị chuyển sang /permission.
+        // Không chờ cố định; không ép tiêu đề trước, để khi SHIFT-BUG-01 được sửa test không đỏ sai chỗ.
+        let landed;
+        await expect(async () => {
+          if (new URL(page.url()).pathname === '/permission') { landed = 'permission'; return; }
+          await expect(pageTitle(page)).toHaveText(r.title, { timeout: 1_000 });
+          landed = 'manager';
+        }, `Mở ${r.path}: hiện tiêu đề "${r.title}" hoặc chuyển /permission`).toPass({ timeout: 20_000 });
+        if (landed === 'manager') {
+          // Trang quản lý thật sự mở cho NV: lỗi đã biết. Lỗi ở bước mở trang phía trên vẫn làm test fail thật.
+          test.fail(true, 'SHIFT-BUG-01: trang quản lý vẫn mở cho NV (chỉ báo toast), nút thao tác vẫn hiện.');
+        } else {
+          test.info().annotations.push({
+            type: 'note',
+            description: 'SHIFT-BUG-01 có vẻ đã được sửa: NV bị chuyển sang /permission. Cân nhắc cập nhật danh sách lỗi đã biết.',
+          });
+        }
+        for (const name of buttons) {
+          await expect.soft(page.getByRole('button', { name, exact: true }), `Không hiện nút ${name}`).toBeHidden();
+        }
+        await expectPermissionDenied(page);
+      }, { role: 'employee' });
     });
   }
 
@@ -157,13 +164,14 @@ test.describe('SHIFT-R05 · NV vào trang quản lý phải bị chặn', TAG, (
 
 test.describe('SHIFT-N01 · Admin mở 20 route', TAG, () => {
   test('SHIFT-N01 · Admin mở đủ 20 route, đúng tiêu đề, không bị chuyển trang', async ({ adminPage: page }) => {
+    annotateShift('SHIFT-N01', 'Major', 'Các trang mở đúng đường dẫn và tiêu đề, không phát sinh yêu cầu ghi.', `Admin, ${SHIFT_ROUTES.length} đường dẫn SHIFT`);
     test.setTimeout(600_000);
     for (const r of SHIFT_ROUTES) {
-      await test.step(`${r.menu} (${r.path})`, async () => {
+      await stepWithShot(page, `${r.menu} (${r.path})`, async () => {
         await gotoShift(page, r.path);
         await expect.soft(page, `${r.path} không bị chuyển hướng`).toHaveURL(url => url.pathname === r.path);
         await expect.soft(pageTitle(page), `Tiêu đề ${r.path}`).toHaveText(r.title, { timeout: 20_000 });
-      });
+      }, { role: 'admin' });
     }
     expect(page.blockedWrites, 'Không có request ghi nào bị chặn').toEqual([]);
   });
