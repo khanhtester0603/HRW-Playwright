@@ -5,13 +5,16 @@ const path = require('node:path');
 const os = require('node:os');
 const { writeReport, readSelection, syncStatus } = require('../report');
 
+const content = ['Mô tả lỗi','URL','Các bước tái hiện lỗi','Kết quả mong đợi','Kết quả thực tế','Data test']
+  .map(title => '### ' + title + '\n\n' + (title.startsWith('Các') ? '1. Click' : '<!-- QC điền -->')).join('\n\n');
+
 test('report / Tạo và đọc report QC', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'qc-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const source = path.join(root, 'source.png');
   await fs.writeFile(source, 'image');
   const bugs = ['E1', 'E10'].map(key => ({ key, testId: key, title: 'Original', severity: 'Major',
-    content: '### Các bước tái hiện lỗi\n\n1. Click\n\n### Data test\n\n<!-- QC điền -->',
+    content,
     images: [{stepIndex: 1, path: source}] }));
   const run = {runId: 'staging-1', project:'staging', sourceId:'a', stats:{passed:1,failed:2}, bugs, flaky:['Retry']};
   const file = await writeReport(run, root);
@@ -32,7 +35,11 @@ test('report / Tạo và đọc report QC', async t => {
   await syncStatus(file, [{runId:run.runId,key:'E1',status:'logged'}]);
   assert.equal((await read()).match(/logged/g).length, 1);
   await assert.rejects(writeReport({...run,sourceId:'b'},root));
-  for (const invalid of [edit.replaceAll('E10','E1'), edit.replaceAll('E1','E2'),
+  for (const invalid of [edit.replace('project: staging','project: production'),
+    edit.replace('Thời gian:', 'Thời gian: tomorrow'), edit.replace('### URL',''),
+    edit.replace('### URL','### Data test').replace(/### Data test(?=\n\n<!-- QC điền -->\n\nTrạng thái)/,'### URL'),
+    edit.replace('### URL','Trạng thái log: done\n### URL'),edit.replace('Trạng thái log:', 'Trạng thái log: fake\nTrạng thái log:'),
+    edit.replaceAll('E10','E1'), edit.replaceAll('E1','E2'),
     edit.replace('<!-- bug-key: E1 -->',''), edit.replace('Major','no'),
     edit.replace('img/', '../'),edit.replace('img/BUG-01','img/BUG-02')]) {
     await fs.writeFile(file,invalid);
@@ -51,8 +58,36 @@ test('report accepts generated keys and requires severity on selection', async t
   t.after(() => fs.rm(root, {recursive:true,force:true}));
   const key = require('../results').bugKey('test.js',['example']);
   const file = await writeReport({runId:'run', project:'staging', sourceId:'a', stats:{passed:0,failed:1},
-    bugs:[{key,title:'example',severity:'<!-- QC điền -->',content:'example'}]},root);
+    bugs:[{key,title:'example',severity:'<!-- QC điền -->',content}]},root);
   assert.deepEqual(await readSelection(file),[]);
   await fs.writeFile(file,(await fs.readFile(file,'utf8')).replace('[ ]','[x]'));
   await assert.rejects(readSelection(file));
+});
+
+test('report preserves concurrent edits and resumes interrupted append', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'qc-'));
+  t.after(() => fs.rm(root, {recursive:true,force:true}));
+  const run = {runId:'run', project:'staging', sourceId:'a', stats:{passed:0,failed:1},
+    bugs:[{key:'A',title:'example',severity:'Major',content}]};
+  const file = await writeReport(run,root);
+  run.bugs.push({...run.bugs[0],key:'B'});
+  const write = fs.writeFile;
+  const edit = (await fs.readFile(file,'utf8')).replace('example','edited');
+  const mock = t.mock.method(fs,'writeFile',async (...args) => {
+    await write(...args);
+    if (args[0].startsWith(file + '.')) await write(file,edit);
+  });
+  await assert.rejects(writeReport(run,root));
+  mock.mock.restore();
+  assert.equal(await fs.readFile(file,'utf8'),edit);
+  const rename = fs.rename;
+  const failure = t.mock.method(fs,'rename',async (from,to) => {
+    if (to.endsWith('/manifest.json')) throw Error('interrupted');
+    return rename(from,to);
+  });
+  await assert.rejects(writeReport(run,root));
+  failure.mock.restore();
+  await writeReport(run,root);
+  assert.match(await fs.readFile(file,'utf8'),/edited[\s\S]*BUG-02/);
+  assert.deepEqual(await readSelection(file),[]);
 });

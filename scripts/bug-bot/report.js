@@ -10,12 +10,20 @@ const check = condition => { if (!condition) throw new Error('Report, bug-key ho
 const optional = file => fs.readFile(file, 'utf8').catch(error => {
   if (error.code !== 'ENOENT') throw error;
 });
-async function atomic(file, bytes) {
+async function atomic(file, bytes, guard) {
   const temp = file + '.' + randomUUID();
   try {
     await fs.writeFile(temp, bytes, {flag:'wx', mode:0o600});
+    if (guard) check(await optional(file) === guard.previous);
     await fs.rename(temp, file);
   } finally { await fs.rm(temp, {force:true}); }
+}
+
+const sections = ['Mô tả lỗi','URL','Các bước tái hiện lỗi','Kết quả mong đợi','Kết quả thực tế','Data test']
+  .map(title => '### ' + title);
+function sourceHeader({project,runId,startTime,stats}) {
+  return ['# Báo cáo lỗi', 'Môi trường / project: ' + line(project), 'Run: ' + runId,
+    'Thời gian: ' + line(startTime), 'Pass: ' + stats.passed + ' · Fail: ' + stats.failed];
 }
 
 async function writeReport(run, root = '.bug-reports') {
@@ -29,12 +37,34 @@ async function writeReport(run, root = '.bug-reports') {
   check((await fs.lstat(dir)).isDirectory());
   await fs.mkdir(img, {recursive:true, mode:0o700});
   check((await fs.lstat(img)).isDirectory());
-  const old = await optional(manifest);
+  const pending = manifest + '.pending';
+  let old = await optional(manifest);
   const previous = await optional(file);
+  // Publish Markdown first. After interruption, commit the staged manifest only
+  // if the current document already contains its complete set of bug keys.
+  const staged = await optional(pending);
+  if (staged !== undefined) {
+    const next = JSON.parse(staged);
+    check(next.sourceId === sourceId && next.runId === runId && next.project === project && next.startTime === startTime);
+    if (previous !== undefined) {
+      let complete = true;
+      try { parse(previous,next); }
+      catch {
+        check(old !== undefined);
+        parse(previous,JSON.parse(old));
+        complete = false;
+      }
+      if (complete) {
+        await fs.rename(pending,manifest);
+        old = staged;
+      }
+    }
+    await fs.rm(pending,{force:true});
+  }
   check((old === undefined) === (previous === undefined));
   const meta = old === undefined ? {runId,project,sourceId,startTime,stats,flaky,bugs:[]} : JSON.parse(old);
   check(meta.sourceId === sourceId && meta.runId === runId && meta.project === project && meta.startTime === startTime);
-  if (previous !== undefined) parse(previous, meta);
+  const parsed = previous === undefined ? null : parse(previous, meta);
   const seen = new Set();
   const additions = [];
   for (const bug of run.bugs) {
@@ -65,15 +95,20 @@ async function writeReport(run, root = '.bug-reports') {
       '',content,'','Trạng thái log: chưa log',''].join('\n'));
   }
   if (previous !== undefined && !additions.length) return file;
-  const header = ['# Báo cáo lỗi', 'Môi trường / project: ' + line(project), 'Run: ' + runId,
-    'Thời gian: ' + line(startTime), 'Pass: ' + stats.passed + ' · Fail: ' + stats.failed, ''].join('\n');
+  const header = sourceHeader(meta).join('\n') + '\n';
   const footer = ['## Flaky', ...flaky.map(title => '- ' + line(title)), ''].join('\n');
-  const split = previous?.lastIndexOf('\n## Flaky');
-  const report = previous === undefined ? [header,...additions,footer].join('\n')
-    : previous.slice(0,split) + '\n' + additions.join('\n') + previous.slice(split);
+  let report;
+  if (parsed) {
+    const newline = previous.includes('\r\n') ? '\r\n' : '\n';
+    parsed.lines.splice(parsed.footer,0,...additions.join('\n').split('\n'));
+    report = parsed.lines.join(newline);
+  } else {
+    report = [header,...additions,footer].join('\n');
+  }
   parse(report,meta);
-  await atomic(manifest,JSON.stringify(meta,null,2));
-  await atomic(file,report);
+  await atomic(pending,JSON.stringify(meta,null,2));
+  await atomic(file,report,{previous});
+  await fs.rename(pending,manifest);
   return file;
 }
 
@@ -91,15 +126,18 @@ function parse(text, meta) {
     fence = new RegExp('^ {0,3}' + open[0] + '{' + open.length + ',}\\s*$');
     return '';
   });
-  check(visible.includes('Run: ' + meta.runId) && visible.includes('## Flaky'));
+  const header = sourceHeader(meta);
+  check(header.every((value,index) => visible[index] === value));
+  const footer = visible.indexOf('## Flaky');
+  check(footer >= header.length && footer === visible.lastIndexOf('## Flaky'));
   const pending = new Map(meta.bugs.map(b => [b.key,b]));
   const blocks = [];
-  for (let i = 0; i < visible.length; i++) {
+  for (let i = header.length; i < visible.length; i++) {
     const row = visible[i];
-    check(!/^<!-- bug-key:/.test(row));
+    check(!/^(<!-- bug-key:|Trạng thái log:|### |Run:|Môi trường \/ project:|Thời gian:|Pass:)/.test(row));
     if (!/^## \[/.test(row)) continue;
     const match = /^## \[([ xX])\] (BUG-\d+) · (\S+) · (.+)$/.exec(row);
-    check(match);
+    check(match && i < footer);
     const [,tick,id,key,title] = match;
     const bug = pending.get(key);
     check(bug?.id === id && visible[++i] === '<!-- bug-key: ' + key + ' -->');
@@ -112,7 +150,9 @@ function parse(text, meta) {
       check(!/^(## |<!-- bug-key:)/.test(visible[i]));
       i++;
     }
-    check(i < lines.length);
+    check(i < footer);
+    const headings = visible.slice(start,i).filter(value => /^###\s/.test(value));
+    check(headings.length === sections.length && sections.every((value,index) => headings[index] === value));
     const content = lines.slice(start,i).join('\n').trim();
     const images = [];
     check(!/!\[|<img\b/i.test(content.replace(/!\[[^\]]*\]\([^)]*\)/g,'')));
@@ -125,7 +165,7 @@ function parse(text, meta) {
     blocks.push({selected,index:i,bug:{runId:meta.runId,key,title:line(title),severity,content:sanitize(content),images}});
   }
   check(!pending.size);
-  return {blocks,lines};
+  return {blocks,lines,footer};
 }
 
 async function load(file) {
@@ -157,8 +197,7 @@ async function syncStatus(file, entries) {
     if (entry) lines[index] = 'Trạng thái log: ' + [entry.status,entry.link,entry.time,entry.error]
       .filter(Boolean).map(line).join(' · ');
   }
-  check(await fs.readFile(file,'utf8') === text);
-  await atomic(file,lines.join(text.includes('\r\n') ? '\r\n' : '\n'));
+  await atomic(file,lines.join(text.includes('\r\n') ? '\r\n' : '\n'),{previous:text});
 }
 
 async function main() {
