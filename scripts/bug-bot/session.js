@@ -11,6 +11,11 @@ function check(condition, message = 'Không xác minh được đích Task.') {
 }
 
 function parseParent(url) {
+  if (typeof url === 'string' && url.includes('?')) {
+    const [base, filters] = url.split(/\?(.*)/s);
+    check(filters && filters.split('&').every(field => /^(active_status=(true|false)|status=[a-z_,]+)$/.test(field)));
+    url = base;
+  }
   const match = typeof url === 'string' &&
     /^(https:\/\/tasks\.(zuizui\.io|haraworks\.vn))\/task\/(?:me|project\/([\w-]+))\/([\w-]+)$/.exec(url);
   check(match, 'Link task function không hợp lệ.');
@@ -130,8 +135,8 @@ async function verifyTarget({api, page, origin, expected}, target) {
   check(origin === target.origin && origin === new URL(url).origin &&
     target.functionId === functionId && target.projectId === linked);
   const response = await page.goto(url);
-  check(response?.ok() && page.url() === url);
-  check(await api.taskVisible(page, functionId) === true && page.url() === url);
+  check(response?.ok() && parseParent(page.url()).url === url);
+  check(await api.taskVisible(page, functionId) === true && parseParent(page.url()).url === url);
   verifyIdentity(await api.identity(), expected);
   const task = await api.readTask(functionId);
   const projectId = task.projectId;
@@ -150,7 +155,7 @@ async function verifyTarget({api, page, origin, expected}, target) {
   }
   const qc = child('[QC]');
   const dev = child('[DEV]');
-  check(qc.id !== dev.id && page.url() === url);
+  check(qc.id !== dev.id && parseParent(page.url()).url === url);
   return {origin, orgId:expected.orgId, botId:expected.userId, projectId, functionId,
     qcId:qc.id, devId:dev.id, assigneeId:dev.assignToId, approverId:qc.assignToId};
 }

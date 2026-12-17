@@ -89,3 +89,10 @@ test('không mở trình duyệt nếu production ngoài DEMO', async t => {
     launch:() => assert.fail(),
   }), /DEMO/);
 });
+
+test('Task list filters never constrain verification or subtask queries', async () => {
+  const suffix = '?active_status=true&status=new,inprogress,pending,wait_for_approval,rejected';
+  assert.deepEqual(parseParent(url + suffix), target);
+  assert.throws(() => parseParent(url + '?redirect=elsewhere'));
+  assert.equal((await verifyTarget({...session,page:{...page,url:()=>url+suffix}},target)).qcId,'QC');
+});
