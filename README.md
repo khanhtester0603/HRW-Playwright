@@ -373,9 +373,17 @@ Mỗi lần thử ghi nhận kết quả riêng. Khi nhiều test cùng báo l�
 
 ## BOT ghi lỗi từ Playwright
 
-Có thể tạo báo cáo cục bộ. API Task thật đang bị vô hiệu hoá cho đến khi xác minh hợp đồng API. Các lệnh cần phiên Task bên dưới chỉ dùng sau khi hoàn tất xác minh.
+`bug:report` xử lý dữ liệu cục bộ. `bug:log` kết nối Task thật. Chỉ dùng `--yes --plan` khi được phép ghi và QC đã duyệt mã tương ứng. Cleanup cần xác nhận riêng.
 
-Đặt `HRW_STEP_SHOTS=1` khi chạy Playwright để thu ảnh cho các bước dùng `stepWithShot(page, title, fn, {role})`. Ví dụ tích hợp nằm ở `tests/production/tnb.spec.js`. Các test chỉ dùng `test.step` vẫn có thể tạo report nhưng thiếu ảnh và URL từng bước. Ảnh BOT che văn bản và media, bỏ qua trang xác thực. QC cần kiểm tra bằng chứng trước khi duyệt. Ảnh fail mặc định và trace Playwright nằm ngoài quy trình lọc này.
+Đặt `HRW_STEP_SHOTS=1` khi chạy Playwright để thu ảnh các bước dùng `stepWithShot(page, title, fn, {role})`. BOT che có chọn lọc media, ô nhạy cảm và dữ liệu giống thông tin cá nhân. BOT bỏ ảnh nếu phát hiện bí mật hoặc không thể che an toàn. Bước chỉ kiểm tra API có thể dùng `apiPath` để ghi URL và bỏ ảnh giao diện. Kiểm tra bằng chứng trước khi duyệt, kể cả ảnh fail mặc định và trace Playwright nằm ngoài bộ lọc.
+
+Báo cáo và bảng chạy thử hiển thị số ảnh theo bước cùng lý do bỏ qua. Báo cáo cũ có thể thiếu metadata. Kiểm tra riêng trạng thái ghi task và số bước thiếu ảnh trên Task. BOT kiểm tra từng PNG tối đa 15 MiB và đối chiếu SHA-256 khi đọc lại. Kế hoạch tạo task có ảnh trên production bị chặn tới khi xác minh CDN.
+
+Để xem trước bằng tài khoản ZUIZUI mặc định trên staging, cấu hình `ZUIZUI_USERNAME`, `ZUIZUI_PASSWORD`, `ZUIZUI_USER_ID`, `ZUIZUI_ORG_ID` và nếu cần `ZUIZUI_COMPANY` trong `.env.zuizui.local`. Chế độ này chỉ đọc, không lưu phiên, không cấp mã duyệt và không ghi đè `plan.json`. Đặt `REPORT` và `PARENT` như hướng dẫn dưới đây trước khi chạy.
+
+```sh
+npm run bug:log -- --report "$REPORT" --parent "$PARENT" --staging-default
+```
 
 Chạy `node --test scripts/bug-bot/test/*.test.js` để kiểm tra cục bộ với Chromium. Tạo báo cáo từ một trong hai nguồn sau. Với Platform, đặt `PLATFORM_RUN` trỏ tới thư mục chứa `results.json` và `artifacts/`.
 

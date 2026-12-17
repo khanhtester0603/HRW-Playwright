@@ -2,7 +2,7 @@
 
 **Cập nhật ngày 17/12/2026** · Nhánh `feature/bug-bot` · Chưa merge vào `main`
 
-**CLI đã ghi 2 bug AITEST và 8 bug DEPL trên staging.** R01–R03 đã đạt kiểm thử cục bộ. Chưa chạy lại bộ DEPL trên staging sau khi sửa. Tiếp theo xử lý lỗi script, bằng chứng ảnh và các mục P1 trước nghiệm thu D. Xem [checklist sau review](#review).
+**Đã triển khai R01–R10 và kiểm thử cục bộ.** B02 chờ theo yêu cầu. Chỉ dùng tài khoản ZUIZUI mặc định để xem trước trên staging khi có kết nối được phép. Lượt này không chạy test nghiệp vụ trên staging, ghi Task, cleanup hay truy cập production. Các số liệu trên staging ở mục 3 thuộc các lượt trước. Xem [checklist sau review](#review).
 
 ## 1. Quy trình đã duyệt
 
@@ -20,10 +20,10 @@ Thiết kế và kế hoạch ban đầu đã được duyệt. Nhóm triển kh
 | Hạng mục | Kết quả |
 |---|---|
 | Đọc kết quả và tạo báo cáo | Đã thử với JSON từ terminal và Platform. Các lần chạy cũ thiếu tên project cần truyền `--env`. |
-| Bằng chứng theo bước | Đã có cho TNB và 8 case DEPL. Chỉ che có chọn lọc (ảnh/video, ô email/tel/password, chữ giống email, số điện thoại, dãy số dài); chữ, nút và tên task vẫn đọc được. Chạy riêng từng case thì chụp đủ ảnh. Chạy cả bộ DEPL 121 test thì một số bước bị thiếu ảnh; đã nới thời gian chờ và ghi lý do bỏ qua vào metadata, chưa kiểm lại trên một lượt chạy cả bộ. |
+| Bằng chứng theo bước | Đã có cho TNB, 8 case DEPL và các case ưu tiên LND, ANNOUNCEMENT, SHIFT. Chỉ che có chọn lọc (ảnh/video, ô email/tel/password, chữ giống email, số điện thoại, dãy số dài); chữ, nút và tên task vẫn đọc được. Chạy riêng từng case thì chụp đủ ảnh. Chạy cả bộ DEPL 121 test thì một số bước bị thiếu ảnh; đã nới thời gian chờ và ghi lý do bỏ qua vào metadata, chưa kiểm lại trên một lượt chạy cả bộ. |
 | Phân quyền, duyệt kế hoạch, chống trùng | Đã kiểm thử cục bộ với API giả, gồm thay đổi report sau khi duyệt, chạy đồng thời và chạy lại. |
 | Tạo task và phục hồi | Đã log thật qua CLI trên staging (2 bug AITEST, 8 bug DEPL), có đọc lại và chạy lại cho kết quả `skip`. Timeout và crash mới kiểm bằng API giả. |
-| Kiểm thử tự động | 66/66 kiểm thử cục bộ của bug-bot đạt. Bộ DEPL (121 test) đã chạy đầy đủ 2 lượt trên staging THL; mỗi lượt tự dọn hết chương trình AITEST. |
+| Kiểm thử tự động | 84/84 kiểm thử cục bộ của bug-bot đạt. Bộ DEPL (121 test) đã chạy đầy đủ 2 lượt trên staging THL; mỗi lượt tự dọn hết chương trình AITEST. |
 | Production DEMO | Chưa thực hiện thao tác trên production. |
 
 ### Các file của một lần chạy
@@ -94,28 +94,34 @@ Mốc đối chiếu là commit `556a0bd`. Có 66/66 kiểm thử BOT đạt. Pl
 - [x] **R02 · Sửa kết quả sai khi retry.** Tách kết quả từng lần thử khỏi gom bug trong `results.js`. Test cô lập xác nhận hai lần failed cho lỗi kéo dài, mã thoát 1, flaky khi lần sau thực sự đạt, H11 ở hai file chỉ có một mục bug. Đã lặp lại cùng DEPL_RUN và dữ liệu bugCases cũ. Ưu tiên lần có nhiều ảnh hơn, sau đó nhiều bước hơn.
 - [x] **R03 · Bảo vệ phiên DEPL.** Cache mới nằm ngoài repo, thư mục 0700 và file 0600. Loại phiên quá 60 phút khi truy cập cache và đăng nhập lại nếu cookie đã hết hạn. Đã dọn 20 file phiên cũ quá hạn và xác nhận 7 thư mục cũ có quyền 0700. Kiểm thử phiên mới dùng dữ liệu giả.
 
-**P1 — Hoàn thiện chất lượng và độ tin cậy trước nghiệm thu D**
+**P1 — Đã kiểm thử cục bộ, chờ nghiệm thu D**
 
-- [ ] **R04 · Báo rõ ảnh thiếu.** H11, J08 và I04 không có ảnh trong state của 8 bug đã ghi. Tách trạng thái bằng chứng khỏi `logged`. Hiển thị số ảnh có trên số bước cần ảnh và lý do thiếu trong Markdown và dry-run. Kiểm thử đủ ảnh, thiếu một phần, thiếu toàn bộ, tắt chụp và bỏ qua vì dữ liệu nhạy cảm.
-- [ ] **R05 · Kiểm chứng file dự phòng.** Đối chiếu mutation `updateAttachmentOfTask` với request đã xác minh, tái sử dụng file upload thành công và đọc lại `attachments`. Khi chèn nội tuyến lỗi nhưng file đã đính kèm đúng, BOT phải nhận diện đủ ảnh. Nếu cả hai cách lỗi, ghi rõ bước thiếu và link task.
-- [ ] **R06 · Kiểm tra ảnh thực tế.** Thay kiểm tra chỉ dựa vào `alt` bằng xác minh ảnh tải được từ nguồn cho phép và đối chiếu nội dung khi có thể. Thử URL hỏng, sai ảnh và ảnh đúng. Hai trường hợp đầu phải cảnh báo dù `alt` vẫn đúng.
-- [ ] **R07 · Che bí mật trên ảnh.** Bổ sung quy tắc cho token, cookie, Authorization và dữ liệu trong ô nhập hoặc component đặc biệt tại `evidence.js`. Dùng dữ liệu giả để kiểm tra cả ảnh xuất ra. Nếu không thể che an toàn thì bỏ ảnh và ghi lý do.
-- [ ] **R08 · Chặn trạng thái chưa rõ.** Trong `task-operations.js`, coi inactive hoặc status 5 là đóng. Chỉ xác nhận mở khi active và status thuộc 0, 1, 2. Trường hợp còn lại phải chặn key liên quan. Trong `session.js`, yêu cầu `qc.closed === false`. Kiểm thử status 3, 4, 6, 7 và thiếu field, bảo đảm không tạo task khi chưa rõ trạng thái [QC].
-- [ ] **R09 · Xác nhận kết quả cleanup.** Kiểm tra giá trị trả về của `deleteTask` và đối soát trạng thái xoá. Nếu API trả false, mất quyền hoặc chưa xác nhận được thì không đưa ID vào danh sách xoá thành công. Thử trước bằng API giả.
+- [x] **R04 · Báo rõ ảnh thiếu.** H11, J08 và I04 không có ảnh trong state của 8 bug đã ghi. Tách trạng thái bằng chứng khỏi `logged`. Hiển thị số ảnh có trên số bước cần ảnh và lý do thiếu trong Markdown và dry-run. Kiểm thử đủ ảnh, thiếu một phần, thiếu toàn bộ, tắt chụp và bỏ qua vì dữ liệu nhạy cảm.
+- [x] **R05 · Kiểm chứng file dự phòng.** Đối chiếu mutation `updateAttachmentOfTask` với request đã xác minh, tái sử dụng file upload thành công và đọc lại `attachments`. Khi chèn nội tuyến lỗi nhưng file đã đính kèm đúng, BOT phải nhận diện đủ ảnh. Nếu cả hai cách lỗi, ghi rõ bước thiếu và link task.
+- [x] **R06 · Kiểm tra ảnh thực tế.** Thay kiểm tra chỉ dựa vào `alt` bằng xác minh ảnh tải được từ nguồn cho phép và đối chiếu nội dung khi có thể. Thử URL hỏng, sai ảnh và ảnh đúng. Hai trường hợp đầu phải cảnh báo dù `alt` vẫn đúng.
+- [x] **R07 · Che bí mật trên ảnh.** Bổ sung quy tắc cho token, cookie, Authorization và dữ liệu trong ô nhập hoặc component đặc biệt tại `evidence.js`. Dùng dữ liệu giả để kiểm tra cả ảnh xuất ra. Nếu không thể che an toàn thì bỏ ảnh và ghi lý do.
+- [x] **R08 · Chặn trạng thái chưa rõ.** Trong `task-operations.js`, coi inactive hoặc status 5 là đóng. Chỉ xác nhận mở khi active và status thuộc 0, 1, 2. Trường hợp còn lại phải chặn key liên quan. Trong `session.js`, yêu cầu `qc.closed === false`. Kiểm thử status 3, 4, 6, 7 và thiếu field, bảo đảm không tạo task khi chưa rõ trạng thái [QC].
+- [x] **R09 · Xác nhận kết quả cleanup.** Kiểm tra giá trị trả về của `deleteTask` và đối soát trạng thái xoá. Nếu API trả false, mất quyền hoặc chưa xác nhận được thì không đưa ID vào danh sách xoá thành công. Thử trước bằng API giả.
 
 **P2 — Đồng bộ tài liệu**
 
-- [ ] **R10 · Cập nhật hướng dẫn vận hành.** File này đã cập nhật tiến độ. Còn sửa README về API thật, che ảnh có chọn lọc và lệnh DEPL sau R01. Hoàn tất A06, đối chiếu mẫu API với mã hiện tại và rà lại các lệnh hướng dẫn.
+- [x] **R10 · Cập nhật hướng dẫn vận hành.** README mô tả lệnh DEPL, xem trước bằng tài khoản mặc định, thao tác ghi thật và giới hạn ảnh. A06 ghi rõ phần đã đối chiếu và phần dùng API giả.
 
-### 4.2. Thứ tự tiếp tục sau khi sửa lỗi
+### 4.2. Kết quả triển khai và việc tiếp theo
 
-1. Đã hoàn tất P0 và kiểm thử hồi quy cục bộ. `node --test scripts/bug-bot/test/*.test.js` đạt 71/71. Giữ các kiểm thử này cho những lượt sửa sau.
-2. Sửa 14 mục lỗi script của lượt `C03R21548`, điều chỉnh kỳ vọng H09 theo BUG-08 đã rút lại và bổ sung ảnh H11 ở file 04. Xử lý R04–R09 rồi kiểm tra lại toàn bộ 121 test DEPL trên staging trong lượt được phép.
-3. Hoàn tất A06, B02 và B07. Chạy lại với BOT riêng, kiểm tra mất quyền, crash và timeout. Lưu bằng chứng không tạo trùng.
-4. Hoàn thành C05 trên DEPL trước khi mở rộng C02–C03 sang LND, ANNOUNCEMENT, SHIFT và rà lại TNB. Cập nhật R10 theo kết quả.
-5. QC đối chiếu từng kịch bản D. Chỉ chuyển sang E sau khi xử lý các mục P0/P1, kiểm thử hồi quy đạt và QC nghiệm thu staging.
+Dấu chọn trong R04–R10, A06, B04–B06 và C đánh dấu phạm vi triển khai cục bộ. Nghiệm thu với hệ thống thật theo dõi riêng ở D và E.
 
-Các mục A–E bên dưới ghi tiến độ theo kế hoạch ban đầu. Những mục đã tích hợp nhưng chưa đạt tiêu chí sau review được mở lại kèm mã R tương ứng.
+- Đã sửa script cho 14 case của C03R21548 ở commit `41e93ab` gồm L03, B03, B13, C01, C02, C03, C12, C09, I11, E06, H02, I03, F13, I09. Đã điều chỉnh H09 theo BUG-08 đã rút, thêm ảnh H11 file 04. Commit `956a9ea` yêu cầu thấy CV5 ở Đã hoàn thành trước khi đánh dấu H11 và bỏ qua H04.
+- `node --test scripts/bug-bot/test/*.test.js` đạt 84/84. Ba test giỏ hàng cục bộ đạt 3/3. Playwright `--list` nhận 390 test trong 35 file, trong đó DEPL có 121 test trong 9 file. Chưa xác nhận 14 case hết lỗi trên THL.
+- Chạy lại hàm lập kế hoạch với report và state cũ, giả lập danh sách task con rỗng. Cả 8 bug đều `skip` nhờ lịch sử cục bộ. H11, J08 và I04 vẫn không có ảnh. Report cũ thiếu metadata nên chưa thể suy ra tổng số bước cần ảnh.
+- B07 đã thử timeout, mất quyền và dừng tiến trình sau tạo bằng API giả. Sau khi đối soát không tạo trùng. C05 có kiểm thử Chromium cục bộ với hai phiên và retry.
+
+**Thứ tự tiếp tục khi mở lại phạm vi kiểm thử**
+
+1. Giữ B02 chờ. Để xem trước trên staging, đối chiếu và cấu hình `ZUIZUI_USER_ID` và `ZUIZUI_ORG_ID` ngoài Git. Hiện chưa thấy hai biến này. Dùng `--staging-default` ở mục 5.
+2. Khi được phép chạy bộ DEPL có ghi dữ liệu, chạy đủ 121 test với ảnh theo bước. Đối chiếu 14 case, H09, H11, J08, I04 và xác nhận mức độ lỗi với QC.
+3. Khi có BOT riêng, kiểm tra quyền B02. Nghiệm thu B07 và D với kế hoạch QC duyệt, gồm ảnh dự phòng, trạng thái chưa rõ và phục hồi sau gián đoạn. Cleanup cần xác nhận riêng.
+4. Chỉ thực hiện E sau khi D đạt và có phép riêng. Xác minh CDN production trước khi mở tạo task có ảnh.
 
 ### A. Xác minh các API còn thiếu trên staging
 
@@ -124,18 +130,18 @@ Các mục A–E bên dưới ghi tiến độ theo kế hoạch ban đầu. Nh�
 - [x] A03 — Xác minh đủ bốn mức Critical, High, Major và Minor. *1–4 lưu và hiển thị đúng; trên panel 1 và 2 cùng cờ đỏ.*
 - [x] A04 — Kiểm chứng định dạng mô tả, ảnh nội tuyến, giới hạn upload và cách đọc lại ảnh. *HTML qua `updateTaskContent`/`createTask.content`; ảnh nội tuyến hiển thị được; giới hạn upload 15–30 MB.*
 - [x] A05 — Kiểm tra hỗ trợ idempotency key, lỗi GraphQL trong HTTP 200 và dấu hiệu phiên hết hạn. *Đã xong phần chỉ đọc (401 `authorization`, 302 `/Account/Login`, lỗi `Field` trong HTTP 200). Server không chống trùng, không có idempotency key.*
-- [ ] A06 — Cập nhật tài liệu API và mẫu dữ liệu giả. Loại bỏ cookie, token, thông tin cá nhân và URL ký.
+- [x] A06 — Cập nhật tài liệu API và mẫu dữ liệu giả. Loại bỏ cookie, token, thông tin cá nhân và URL ký.
 
 **Điều kiện hoàn thành** — Có căn cứ xác minh đúng phiên, phân loại trạng thái và dựng payload. Chức năng chưa xác minh tiếp tục bị chặn.
 
 ### B. Tích hợp API thật vào CLI
 
 - [x] B01 — Hoàn thiện bộ kết nối GraphQL và upload trong `scripts/bug-bot/` dựa trên các thao tác đã kiểm chứng.
-- [ ] B02 — Cấu hình tài khoản BOT riêng ngoài Git. Kiểm tra user ID, org ID, membership và quyền đọc task trên UI.
+- [ ] B02 — **Tạm chờ theo yêu cầu.** Cấu hình tài khoản BOT riêng ngoài Git. Kiểm tra user ID, org ID, membership và quyền đọc task trên UI.
 - [x] B03 — Nối `bug:log` với truy vấn đọc. Chạy thử phải hiển thị cả môi trường test và đích ghi, không gọi mutation.
-- [ ] B04 — **Đã tích hợp, cần kiểm tra lại theo R05.** Nối tạo task, gán duyệt, upload ảnh và file dự phòng. Chỉ ghi khi có `--yes --plan` đúng mã đã duyệt.
-- [ ] B05 — **Đã tích hợp, cần kiểm tra lại theo R08.** Kiểm tra trùng theo key chính xác, bỏ qua task mở và đề xuất tái phát khi tất cả bản trùng đã đóng ở lần chạy trước.
-- [ ] B06 — **Đã tích hợp, cần kiểm tra lại theo R04, R06.** Đọc lại các trường, lưu state trước khi cập nhật Markdown. Giữ khoá theo đích và thư mục run.
+- [x] B04 — **Đã kiểm thử cục bộ.** Nối tạo task, gán duyệt, upload ảnh và file dự phòng. Chỉ ghi khi có `--yes --plan` đúng mã đã duyệt.
+- [x] B05 — **Đã kiểm thử cục bộ.** Kiểm tra trùng theo key chính xác, bỏ qua task mở và đề xuất tái phát khi tất cả bản trùng đã đóng ở lần chạy trước.
+- [x] B06 — **Đã kiểm thử cục bộ.** Đọc lại các trường, lưu state trước khi cập nhật Markdown. Giữ khoá theo đích và thư mục run.
 - [ ] B07 — Đối soát trường hợp timeout hoặc crash. Chặn tạo lại nếu chưa rõ kết quả, dừng khi mất quyền.
 
 **Điều kiện hoàn thành** — CLI có thể thực thi trên staging với đích, danh sách bug, nội dung và ảnh trùng kế hoạch QC đã duyệt.
@@ -144,12 +150,11 @@ Các mục A–E bên dưới ghi tiến độ theo kế hoạch ban đầu. Nh�
 
 ### C. Hoàn thiện chất lượng báo cáo
 
-- [ ] C01 — **Đã tích hợp, cần kiểm tra lại theo R07.** Che dữ liệu nhạy cảm có chọn lọc để giữ lại chữ cần đối chiếu. Bỏ ảnh nếu không thể bảo đảm an toàn. *Giữ chữ và giá trị ô nhập thường (tên task); che ảnh/video, ô email/tel/password, phần tử riêng tư và chữ/giá trị giống email, số điện thoại, dãy số ≥ 9 chữ số. Đã kiểm trên trang Task staging.*
-- [ ] C02 — Bổ sung annotation `case`, `expected`, `severity` và `data` cho test ưu tiên. *DEPL xong cho 8 case có bug (`fixtures/depl/depl-bugs.js`); còn LND, ANNOUNCEMENT, SHIFT.*
-- [ ] C03 — Mở rộng `stepWithShot` theo thứ tự đề xuất DEPL, LND, ANNOUNCEMENT, SHIFT, rà lại TNB rồi đến các module khác.
-  - 17/12 DEPL: xong ảnh theo bước cho 8 case B02, E16, H11 (file 06b), G09, B12, J08, E07, I04. Đã log 8 bug lên staging (mục 3.1). Còn lại: H11 ở file 04, ổn định ảnh khi chạy cả bộ, rồi đến LND → ANNOUNCEMENT → SHIFT.
+- [x] C01 — **Đã kiểm thử cục bộ.** Che dữ liệu nhạy cảm có chọn lọc để giữ lại chữ cần đối chiếu. Bỏ ảnh nếu không thể bảo đảm an toàn. *Giữ chữ và giá trị ô nhập thường (tên task); che ảnh/video, ô email/tel/password, phần tử riêng tư và chữ/giá trị giống email, số điện thoại, dãy số ≥ 9 chữ số. Đã kiểm trên trang Task staging.*
+- [x] C02 — Đã thêm annotation cho các case ưu tiên DEPL, LND, ANNOUNCEMENT và SHIFT. Bốn đường dẫn SHIFT-R05 có mã riêng. Mức độ là đề xuất để QC duyệt.
+- [x] C03 — Đã thêm `stepWithShot` cho nhóm ưu tiên và rà lại TNB. Bước API của ANN-C02 ghi URL thay vì ảnh trang không liên quan. Lỗi `expect.soft` được tính vào bước phát sinh. Các test ngoài nhóm ưu tiên chưa phủ hết.
 - [x] C04 — Chuẩn hoá mô tả, URL, bước tái hiện, kết quả mong đợi, kết quả thực tế và dữ liệu test. *Thêm mục "Mức độ nghiêm trọng" trước Data test; ảnh trong mô tả cao tối đa 480px; bảng chạy thử hiện tên người thực hiện/duyệt.*
-- [ ] C05 — Kiểm tra đa tài khoản, nhiều phiên, retry và bước thiếu bằng chứng.
+- [x] C05 — Kiểm tra đa tài khoản, nhiều phiên, retry và bước thiếu bằng chứng.
 
 **Điều kiện hoàn thành** — QC nhận diện được đúng phiên và bước lỗi, biết phần nào cần bổ sung và có thể duyệt báo cáo mà không lộ bí mật.
 
@@ -189,7 +194,15 @@ npm run bug:report -- --run "$PLATFORM_RUN" --env staging
 
 Để thu ảnh, đặt `HRW_STEP_SHOTS=1` khi chạy test đã tích hợp helper. Biến này không bổ sung ảnh cho kết quả cũ. QC sửa report, điền mức độ, giữ nguyên bug-key và đánh dấu `[x]`.
 
-### Chạy thử và ghi trên staging
+### Xem trước bằng tài khoản mặc định trên staging
+
+Lệnh này có kết nối staging, chỉ đọc Task và không lưu mã duyệt. Dùng tài khoản mặc định cùng hai ID đã xác minh trong `.env.zuizui.local`.
+
+```sh
+npm run bug:log -- --report "$REPORT" --parent "$PARENT" --staging-default
+```
+
+### Chạy thử và ghi bằng BOT riêng sau B02
 
 Đặt `REPORT` bằng đường dẫn report, `PARENT` bằng link task function. Lệnh đầu chỉ chạy thử. Lệnh thứ hai ghi thật lên Task, chỉ chạy sau khi QC duyệt đúng mã `CODE` của lượt này.
 

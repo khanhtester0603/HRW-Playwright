@@ -103,3 +103,13 @@ Server nhận 0 và 5 không báo lỗi (0 hiện như 4, 5 hiện như 1). Ánh
 - UI gửi `is_Draft:false` khi tạo; `createTask` không truyền trường này thì lưu `null` → task vẫn tồn tại, mở được bằng link, nhưng **không hiện** trong danh sách công việc con. Đã kiểm chứng trên sandbox (task `null` bị ẩn, task `false` hiện).
 - BOT luôn gửi `is_Draft:false`. Sửa task đã tạo bằng `setIsDrapOfTask(taskId, isDrap:false)`; đã áp cho AITEST-B01/B02, chỉ trường `is_Draft` thay đổi.
 - Các task con cũ dưới `[QC] test` tạo bằng API (BOT-SMOKE, AITEST [QC] Task con 1/2) vẫn `is_Draft = null`, chưa sửa.
+
+### A06 — Hợp đồng đang dùng sau review 17/12/2026
+
+Các mục trên là nhật ký khảo sát theo thời điểm. Mẫu kiểm thử ở [contracts.json](../../../scripts/bug-bot/test/contracts.json) dùng ID, tên và đường dẫn giả. Không lưu phiên, cookie, token hay URL ký trong mẫu.
+
+- Đọc JSON của `document.user`, đối chiếu `Id` và `OrgId` với cấu hình. Chỉ coi task active có status 0, 1, 2 là mở. Inactive hoặc status 5 là đóng. Chặn ghi nếu trạng thái [QC] hoặc task trùng chưa rõ.
+- Gửi PNG qua `/file/upload_multi`. BOT đặt trần 15 MiB mỗi ảnh. Kiểm tra trước khi tạo task mới hoặc tái phát. Chỉ cho phép CDN staging `https://cdn-staging-cf.hrws.cloud`. Tải lại không mang phiên Task, từ chối chuyển hướng, kiểm tra PNG và SHA-256.
+- Khi chèn nội tuyến lỗi, dùng lại file đã upload cho `updateAttachmentOfTask`. Biến danh sách kiểu `[AttachmentOfTaskInput!]`, đọc `{id name}` của từng phần tử, sau đó đọc lại attachments và kiểm tra bytes. Nhãn alt hoặc tên file riêng lẻ chưa đủ xác nhận. Ghi bước thiếu vào báo cáo.
+- Chỉ tính xoá thành công nếu mutation thành công và đọc lại thấy `is_Deleted=true`. Không suy diễn đã xoá khi mất quyền hoặc không đọc được.
+- Các nhánh dự phòng, lỗi tải ảnh, timeout, crash và mất quyền dùng API giả trong lượt này. Chưa xác minh lại trên staging. Chưa xác định CDN production.
