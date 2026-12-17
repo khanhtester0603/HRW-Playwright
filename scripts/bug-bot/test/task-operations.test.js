@@ -148,7 +148,7 @@ test('publish reuses one upload for fallback, verifies stored attachment bytes a
     if (query.includes('updateAttachmentOfTask')) {
       mutations.push({query, variables});
       row.attachments = variables.add;
-      return {updateAttachmentOfTask:true};
+      return {updateAttachmentOfTask:[{id:'attachment',name:variables.add[0].name}]};
     }
     reads.push(query);
     return {getTaskById:row};
@@ -161,6 +161,8 @@ test('publish reuses one upload for fallback, verifies stored attachment bytes a
   assert.equal(result.status,'logged');
   assert.equal(uploads, 1);
   assert.match(mutations[0].query, /updateAttachmentOfTask\(id:\$taskId,attachmentOfAdd:\$add,attachmentIdOfDelete:\[\]\)/);
+  assert.match(mutations[0].query, /\[AttachmentOfTaskInput!\]/);
+  assert.match(mutations[0].query, /\)\{id name\}/);
   assert.deepEqual(mutations[0].variables, {taskId:'t', add:[{name:'step-1.png', url:cdn, isConfig:false}]});
   assert.match(reads[0], /attachments\{name url\}/);
   assert.doesNotMatch(JSON.stringify(saves), /signature/);

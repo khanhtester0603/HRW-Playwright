@@ -242,9 +242,10 @@ function taskOperations({origin, graphql, request, fetchImage = fetch}) {
   async function attach(taskId, bytes, name, file) {
     file ??= await upload(bytes, name)
     check(uploaded.has(file.url))
-    const data = await graphql('mutation($taskId:String!,$add:[AttachmentOfTaskInput]){updateAttachmentOfTask(id:$taskId,attachmentOfAdd:$add,attachmentIdOfDelete:[])}',
+    const data = await graphql('mutation($taskId:String!,$add:[AttachmentOfTaskInput!]){updateAttachmentOfTask(id:$taskId,attachmentOfAdd:$add,attachmentIdOfDelete:[]){id name}}',
       {taskId, add:[{name, url:file.url, isConfig:false}]})
-    return data.updateAttachmentOfTask === true ? {ok:true} : false
+    return Array.isArray(data.updateAttachmentOfTask) &&
+      data.updateAttachmentOfTask.some(item => item?.id && item.name === name) ? {ok:true} : false
   }
 
   async function deleteTask(id) {
