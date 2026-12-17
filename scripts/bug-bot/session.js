@@ -1,0 +1,158 @@
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {parseEnv} = require('node:util');
+const {createHash, randomUUID} = require('node:crypto');
+const {accountForSite} = require('../../fixtures/role-accounts');
+const {createTaskApi} = require('./task-api');
+
+function check(condition, message = 'Không xác minh được đích Task.') {
+  if (!condition) throw new Error(message);
+}
+
+function parseParent(url) {
+  const match = typeof url === 'string' &&
+    /^(https:\/\/tasks\.(zuizui\.io|haraworks\.vn))\/task\/(?:me|project\/([\w-]+))\/([\w-]+)$/.exec(url);
+  check(match, 'Link task function không hợp lệ.');
+  const [, origin, host, projectId, functionId] = match;
+  return {origin, site:host.split('.')[0], projectId, functionId, url};
+}
+
+function config(target, options) {
+  const {site, origin} = parseParent(target.url);
+  const prefix = site.toUpperCase() + '_BOT_';
+  let local = {};
+  if (!options.expected) {
+    try {
+      local = parseEnv(fs.readFileSync(path.resolve(__dirname, '../../.env.' + site + '.local'), 'utf8'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  const value = key => process.env[prefix + key] || local[prefix + key];
+  const expected = options.expected || {userId:value('USER_ID'), orgId:value('ORG_ID')};
+  check(expected.userId && expected.orgId, 'Thiếu BOT_USER_ID hoặc BOT_ORG_ID.');
+  const dir = options.cacheDir || path.join(os.tmpdir(), 'hrw-bot-' + process.getuid());
+  try { fs.mkdirSync(dir, {mode:0o700}); }
+  catch (error) { if (error.code !== 'EEXIST') throw error; }
+  const stat = fs.lstatSync(dir);
+  check(stat.isDirectory() && stat.uid === process.getuid() && (stat.mode & 0o777) === 0o700);
+  const key = JSON.stringify([origin, expected.orgId, expected.userId]);
+  const file = path.join(dir, createHash('sha256').update(key).digest('hex'));
+  return {file, site, origin, expected, orgCode:value('ORG_CODE')};
+}
+
+async function logout(target, options = {}) {
+  fs.rmSync(config(target, options).file, {force:true});
+}
+
+function readCache(file) {
+  try {
+    const stat = fs.lstatSync(file);
+    check(stat.isFile() && stat.uid === process.getuid() && (stat.mode & 0o777) === 0o600);
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw new Error('Không đọc được phiên BOT an toàn.');
+  }
+}
+
+function verifyIdentity(actual, expected) {
+  check(actual && expected.userId && expected.orgId && actual.userId === expected.userId &&
+    actual.orgId === expected.orgId, 'Sai tài khoản hoặc tổ chức BOT.');
+}
+
+async function openSession(target, options = {}) {
+  const {bindOperations} = options;
+  if (!bindOperations) createTaskApi({origin:parseParent(target.url).origin});
+  const {file, site, origin, expected, orgCode} = config(target, options);
+  const production = site === 'haraworks';
+  const account = options.account || accountForSite(site, 'bot');
+  check(!production || (orgCode === 'DEMO' && account.org === 'DEMO'), 'Production chỉ cho phép DEMO.');
+  const launch = options.launch || (args => require('@playwright/test').chromium.launch(args));
+  const login = options.login || (production
+    ? page => require('../../environments/production/pages/login-page').loginToHaraworks(page, 'bot', {headedBot:true})
+    : require('../../environments/staging/pages/login-page').login);
+  let storageState = readCache(file);
+  for (;;) {
+    const browser = await launch({headless:!production});
+    const close = () => browser.close();
+    try {
+      const context = await browser.newContext({storageState});
+      const page = await context.newPage();
+      if (!storageState) {
+        check(account.username && account.password);
+        await login(page, account);
+      }
+      const api = createTaskApi({origin, request:context.request}, bindOperations);
+      const identity = await api.identity();
+      // Only an explicit expired-session result permits a new login.
+      if (identity === null && storageState) {
+        await close();
+        fs.rmSync(file, {force:true});
+        storageState = undefined;
+        continue;
+      }
+      verifyIdentity(identity, expected);
+      const tmp = file + '.' + randomUUID();
+      try {
+        fs.writeFileSync(tmp, JSON.stringify(await context.storageState()), {flag:'wx',mode:0o600});
+        fs.renameSync(tmp, file);
+      } finally { fs.rmSync(tmp, {force:true}); }
+      return {api, page, origin, expected, close};
+    } catch {
+      await close().catch(() => {});
+      throw new Error('Không xác minh được phiên BOT.');
+    }
+  }
+}
+
+async function completeChildren(api, parentId) {
+  const result = [];
+  const seen = new Set();
+  let cursor;
+  do {
+    const page = await api.listChildren(parentId, cursor);
+    if (Array.isArray(page)) {
+      check(!cursor);
+      return page;
+    }
+    check(Array.isArray(page?.items));
+    result.push(...page.items);
+    cursor = page.nextCursor;
+    check(cursor === null || (typeof cursor === 'string' && cursor && !seen.has(cursor)));
+    seen.add(cursor);
+  } while (cursor);
+  return result;
+}
+
+async function verifyTarget({api, page, origin, expected}, target) {
+  const {url, functionId, projectId:linked} = parseParent(target.url);
+  check(origin === target.origin && origin === new URL(url).origin &&
+    target.functionId === functionId && target.projectId === linked);
+  const response = await page.goto(url);
+  check(response?.ok() && page.url() === url);
+  check(await api.taskVisible(page, functionId) === true && page.url() === url);
+  verifyIdentity(await api.identity(), expected);
+  const task = await api.readTask(functionId);
+  const projectId = task.projectId;
+  check(task.id === functionId && !task.deleted && projectId && (!linked || linked === projectId));
+  const members = await api.listMembers(projectId);
+  const member = id => check(typeof id === 'string' && id.trim() && members.filter(m => m.id === id).length === 1);
+  member(expected.userId);
+  const children = await completeChildren(api, functionId);
+  function child(prefix) {
+    const matches = children.filter(c => !c.deleted && c.name.startsWith(prefix));
+    check(matches.length === 1);
+    const [row] = matches;
+    check(row.id && row.id !== functionId && row.parentId === functionId && row.projectId === projectId);
+    member(row.assignToId);
+    return row;
+  }
+  const qc = child('[QC]');
+  const dev = child('[DEV]');
+  check(qc.id !== dev.id && page.url() === url);
+  return {origin, orgId:expected.orgId, botId:expected.userId, projectId, functionId,
+    qcId:qc.id, devId:dev.id, assigneeId:dev.assignToId, approverId:qc.assignToId};
+}
+
+module.exports = {parseParent, openSession, logout, verifyTarget, completeChildren};
