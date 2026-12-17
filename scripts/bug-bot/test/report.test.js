@@ -45,3 +45,14 @@ test('report / Tạo và đọc report QC', async t => {
   await fs.symlink(file,image);
   await assert.rejects(readSelection(file));
 });
+
+test('report accepts generated keys and requires severity on selection', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'qc-'));
+  t.after(() => fs.rm(root, {recursive:true,force:true}));
+  const key = require('../results').bugKey('test.js',['example']);
+  const file = await writeReport({runId:'run', project:'staging', sourceId:'a', stats:{passed:0,failed:1},
+    bugs:[{key,title:'example',severity:'<!-- QC điền -->',content:'example'}]},root);
+  assert.deepEqual(await readSelection(file),[]);
+  await fs.writeFile(file,(await fs.readFile(file,'utf8')).replace('[ ]','[x]'));
+  await assert.rejects(readSelection(file));
+});

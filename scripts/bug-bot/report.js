@@ -38,7 +38,7 @@ async function writeReport(run, root = '.bug-reports') {
   const seen = new Set();
   const additions = [];
   for (const bug of run.bugs) {
-    check(/^[A-Z0-9][A-Z0-9._-]*$/.test(bug.key) && !seen.has(bug.key));
+    check(/^[A-Z0-9][A-Za-z0-9._-]*$/.test(bug.key) && !seen.has(bug.key));
     seen.add(bug.key);
     const existing = meta.bugs.find(b => b.key === bug.key);
     if (existing) {
