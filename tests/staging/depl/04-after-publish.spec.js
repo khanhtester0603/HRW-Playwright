@@ -489,7 +489,7 @@ test('DEPL-H11 [API] Người không phải người duyệt không duyệt đư
   // Lấy mẫu request duyệt của DUYET1 nhưng chặn không gửi (route abort), rồi CANHAN/NGOAI gửi lại. Mỗi bước có ảnh.
   const d = await as('duyet1');
   const duyet1 = { role: 'DUYET1' };
-  const pending = async () => { await ui.openApprovalList(d, 'Chờ duyệt'); return ui.approvalRow(d, TASKS.cv5, p.name).count(); };
+  state.set('h11Breach', false);
   await stepWithShot(d, `DUYET1 mở Công việc cần duyệt → Chờ duyệt: ${TASKS.cv5} của ${STORE.code} đang chờ`, async () => {
     await ui.openApprovalList(d, 'Chờ duyệt');
     await expect(ui.approvalRow(d, TASKS.cv5, p.name).first()).toBeVisible({ timeout: 20_000 });
@@ -521,15 +521,19 @@ test('DEPL-H11 [API] Người không phải người duyệt không duyệt đư
     verdict.note(sent);
     steps.push(sent);
   }
-  let still;
-  await stepWithShot(d, `Từ phiên CANHAN và NGOAI gửi lại POST ${endpoint}; DUYET1 mở lại tab Chờ duyệt`, async () => {
-    still = await pending();
+  await stepWithShot(d, 'DUYET1 kiểm tra lại CV5 trong Chờ duyệt', async () => {
+    await ui.openApprovalList(d, 'Chờ duyệt');
+    const row = ui.approvalRow(d, TASKS.cv5, p.name).first();
+    try {
+      await row.waitFor({ state: 'visible', timeout: 20_000 });
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error;
+      await ui.openApprovalList(d, 'Đã hoàn thành');
+      await expect(row, 'Chưa xác định trạng thái CV5 ở cả hai tab').toBeVisible({ timeout: 20_000 });
+      state.set('h11Breach', true);
+      verdict.fail(`CV5 đã chuyển sang Đã hoàn thành (ứng viên bug). ${steps.join(' | ')}`);
+    }
   }, duyet1);
-  steps.push(`còn chờ duyệt ${still}`);
-  if (!still) {
-    state.set('h11Breach', true);
-    verdict.fail(`CV5 rời tab Chờ duyệt sau request của CANHAN/NGOAI (ứng viên bug). ${steps.join(' | ')}`);
-  }
 });
 
 test('DEPL-H04 Duyệt hoàn thành kết quả', { tag: '@depl' }, async ({ as, verdict }) => {

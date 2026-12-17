@@ -87,7 +87,7 @@ test.describe('Luồng T1 ADMIN tạo → D1 → D2', () => {
       const doneList = await F.apiList(page, done);
       if (doneList.status !== 200) F.note('Bug', `D1 mở tab "Đã xử lý": API manager/approve/done trả HTTP ${doneList.status} (danh sách không tải)`);
       expect(doneList.items.some(i => i.id === id), `Có ở tab Đã xử lý của D1 (HTTP ${doneList.status})`).toBe(true);
-    }, { role: 'D1' });
+    }, { role: 'D1', apiPath: `/call/im_api/announcements/${done}` });
   });
 
   test('ANN-C03 Vòng 2 chỉ hiện sau khi vòng 1 duyệt', TAG, async ({ as }) => {

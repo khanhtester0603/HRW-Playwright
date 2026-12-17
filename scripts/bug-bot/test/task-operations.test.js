@@ -175,3 +175,8 @@ test('publish reuses one upload for fallback, verifies stored attachment bytes a
   assert.deepEqual(review.missingImages,[1]);
   assert.equal(mutations.length, 1);
 });
+
+test('production image preflight blocks before mutation', () => {
+  const api = taskOperations({origin:'https://tasks.haraworks.vn', graphql:async () => ({}), request:{}});
+  assert.throws(() => api.checkImage(Buffer.from('png')), /CDN/);
+});

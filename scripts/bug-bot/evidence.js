@@ -125,7 +125,7 @@ function currentUrl(page) {
 
 function createStepWithShot(test) {
   const counters = new WeakMap();
-  return function stepWithShot(page, title, fn, { role }) {
+  return function stepWithShot(page, title, fn, { role, apiPath }) {
     const info = test.info();
     const stepIndex = (counters.get(info) || 0) + 1;
     counters.set(info, stepIndex);
@@ -134,7 +134,9 @@ function createStepWithShot(test) {
       let result = 'passed';
       let raw = '';
       try {
+        const before = info.errors?.length || 0;
         const value = await fn();
+        if (info.errors?.length > before) result = 'failed';
         raw = currentUrl(page);
         return value;
       } catch (error) {
@@ -143,7 +145,10 @@ function createStepWithShot(test) {
         throw error;
       } finally {
         const name = 'step-' + stepIndex;
-        const shot = await capture(page, info, name + '.png', raw).catch(() => ({ skip: 'capture-error' }));
+        if (apiPath) {
+          try { raw = new URL(apiPath, raw).href; } catch { raw = ''; }
+        }
+        const shot = apiPath ? { skip: 'api-only' } : await capture(page, info, name + '.png', raw).catch(() => ({ skip: 'capture-error' }));
         const screenshot = shot?.name;
         try {
           const metadata = { project: info.project.name, testId: info.testId, retry: info.retry,

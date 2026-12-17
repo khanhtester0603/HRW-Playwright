@@ -56,6 +56,9 @@ async function prepare(args, session, target, deps = {}) {
     const matches = children.filter(c => !c.deleted && c.name.startsWith('[BUG] '+bug.key+' – '))
       .map(({id,closed}) => ({id,closed:closed ?? null})).sort((a,b) => a.id.localeCompare(b.id))
     const action = decide({...bug,dest},history,children)
+    if (action === 'create' || action === 'recur') {
+      for (const image of images) session.api.checkImage?.(image.bytes)
+    }
     items.push({...bug,images,dest,priority,action,matches})
   }
   const plan = await buildPlan(items,dest,deps.now ?? Date.now())

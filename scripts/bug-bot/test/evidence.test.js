@@ -185,3 +185,17 @@ test('evidence / Verify redaction in the saved PNG and skip unsafe frames', asyn
   assert.equal((await run('<input value="Task">')).screenshotSkipped, 'page-changed');
   assert.equal(await page.locator('[data-bot-mask]').count(), 0);
 });
+
+test('API step skips UI screenshot and records new soft failures only', async () => {
+  const rows = [];
+  const info = { project: { name: 'local' }, errors: [Error('previous')],
+    attach: async (_, options) => rows.push(JSON.parse(options.body)) };
+  const step = createStepWithShot({ info: () => info, step: (_, fn) => fn() });
+  const page = { url: () => 'https://local.test/unrelated' };
+  const options = { role: 'D1', apiPath: '/call/example' };
+  await step(page, 'first', async () => {}, options);
+  await step(page, 'second', async () => info.errors.push(Error('soft')), options);
+  assert.deepEqual(rows.map(row => row.result), ['passed', 'failed']);
+  assert.equal(rows[1].screenshotSkipped, 'api-only');
+  assert.equal(rows[1].url, 'https://local.test/call/example');
+});

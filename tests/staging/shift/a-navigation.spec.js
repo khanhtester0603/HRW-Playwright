@@ -117,17 +117,17 @@ test.describe('SHIFT-R04 · QLĐV/NV vào thẳng route không có quyền', TAG
 
 // SHIFT-R05: NV vào 4 trang quản lý vẫn mở khung trang + nút thao tác (lỗi đã biết, tài liệu 10.4 #3).
 const MANAGER_PAGES_OPEN_FOR_EMPLOYEE = [
-  { key: 'employees', buttons: [] },
-  { key: 'timekeeping', buttons: ['Xuất dữ liệu', 'Duyệt theo điều kiện'] },
-  { key: 'leaveApproval', buttons: [] },
-  { key: 'passwordReset', buttons: ['Cấp mật khẩu mới'] },
+  { key: 'employees', suffix: 'EMPLOYEES', buttons: [] },
+  { key: 'timekeeping', suffix: 'TIMEKEEPING', buttons: ['Xuất dữ liệu', 'Duyệt theo điều kiện'] },
+  { key: 'leaveApproval', suffix: 'LEAVE', buttons: [] },
+  { key: 'passwordReset', suffix: 'RESET', buttons: ['Cấp mật khẩu mới'] },
 ];
 
 test.describe('SHIFT-R05 · NV vào trang quản lý phải bị chặn', TAG, () => {
-  for (const { key, buttons } of MANAGER_PAGES_OPEN_FOR_EMPLOYEE) {
+  for (const { key, suffix, buttons } of MANAGER_PAGES_OPEN_FOR_EMPLOYEE) {
     const r = route(key);
     test(`SHIFT-R05 · NV → ${r.path} chuyển /permission, không hiện nút thao tác [SHIFT-BUG-01]`, async ({ employeePage: page }) => {
-      annotateShift('SHIFT-R05', 'High', 'Chuyển đến /permission và không hiện nút thao tác.', `NV mở trực tiếp ${r.path}`);
+      annotateShift('SHIFT-R05-' + suffix, 'High', 'Chuyển đến /permission và không hiện nút thao tác.', `NV mở trực tiếp ${r.path}`);
       await stepWithShot(page, `Kiểm tra quyền truy cập ${r.menu}`, async () => {
         await gotoShift(page, r.path);
         // Chờ một trong hai trạng thái: trang quản lý render xong (tiêu đề) HOẶC đã bị chuyển sang /permission.

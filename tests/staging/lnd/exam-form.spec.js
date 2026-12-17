@@ -45,7 +45,7 @@ test.describe('LnD form tạo đề thi không lưu', () => {
       }
     });
 
-    await openCreateExamForm(page);
+    await stepWithShot(page, 'Mở form tạo đề thi', () => openCreateExamForm(page), { role });
     const code = page.getByRole('textbox', { name: 'Nhập mã đề thi' });
 
     await stepWithShot(page, 'Phụ: Mã đề thi bị lọc ký tự đặc biệt', async () => {

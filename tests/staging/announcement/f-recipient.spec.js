@@ -154,38 +154,41 @@ test('ANN-F07 Bộ lọc 5 trường', priority(F.caseDetails(TAG, { issue: 'ANN
   as.requireAccounts('nhan');
   await F.ensureApproved(as, 'unreadF', { caseId: 'F02' });
   const { page } = await as('nhan');
-  await A.gotoRecipientList(page);
-  await A.openFilter(page);
-  const panel = A.filterPanel(page);
-  for (const field of Object.values(panel.fields)) await expect(field).toBeVisible();
-  const defaultStatus = (await panel.status.value.innerText()).replace(/\s+/g, ' ');
-  await panel.issuer.trigger.click();
-  await panel.issuer.search.fill(ISSUER.name).catch(() => {});
-  await panel.issuer.option(ISSUER.name).first().click();
-  // Đóng menu đơn vị (Escape không đóng): bấm ra vùng trống.
-  await page.mouse.click(5, 300);
-  await expect(panel.issuer.search).toBeHidden().catch(() => {});
-  // Loại: dropdown nạp theo đơn vị đã chọn; nếu không chọn được thì chỉ lọc theo đơn vị và ghi lại.
-  let typeChosen = false;
-  try {
-    await panel.field('Loại').getByText('Chọn loại').click({ timeout: 10_000 });
-    const option = panel.field('Loại').locator('li.list-item').filter({ hasText: TYPES.T1.name }).first();
-    await option.click({ timeout: 10_000 });
-    typeChosen = true;
-  } catch (error) {
-    F.note('Cần xác nhận', `Không chọn được Loại = T1 trong bộ lọc: ${error.message.split('\n')[0]}`);
-    // Đóng menu Loại đang mở (lớp .backdrop-control phủ cả nút Áp dụng).
-    for (const backdrop of await page.locator('.backdrop-control').all()) await backdrop.dispatchEvent('click').catch(() => {});
-  }
-  const loaded = page.waitForResponse(r => /\/im_api\/announcements\/list\//.test(r.url()) && r.request().method() === 'POST', { timeout: 30_000 });
-  await panel.apply.click();
-  const items = F.arrayOf(await (await loaded).json());
-  F.note('Quan sát', `Áp dụng lọc: ${items.length} dòng; đã chọn loại T1=${typeChosen}`);
-  // Không chọn được Loại thì case không kiểm đủ 5 trường: fail (soft) nhưng vẫn chạy tiếp phần Đặt lại.
-  expect.soft(typeChosen, 'Chọn được Loại = T1 trong bộ lọc').toBe(true);
-  expect(items.length).toBeGreaterThan(0);
-  expect(items.every(i => i.fromDepartmentId === ISSUER.id && (!typeChosen || i.typeId === TYPES.T1.id))).toBe(true);
-  await expect(A.listPage(page).chips.first()).toBeVisible();
+  const { panel, defaultStatus } = await stepWithShot(page, 'Áp dụng bộ lọc và đối chiếu kết quả', async () => {
+    await A.gotoRecipientList(page);
+    await A.openFilter(page);
+    const panel = A.filterPanel(page);
+    for (const field of Object.values(panel.fields)) await expect(field).toBeVisible();
+    const defaultStatus = (await panel.status.value.innerText()).replace(/\s+/g, ' ');
+    await panel.issuer.trigger.click();
+    await panel.issuer.search.fill(ISSUER.name).catch(() => {});
+    await panel.issuer.option(ISSUER.name).first().click();
+    // Đóng menu đơn vị (Escape không đóng): bấm ra vùng trống.
+    await page.mouse.click(5, 300);
+    await expect(panel.issuer.search).toBeHidden().catch(() => {});
+    // Loại: dropdown nạp theo đơn vị đã chọn; nếu không chọn được thì chỉ lọc theo đơn vị và ghi lại.
+    let typeChosen = false;
+    try {
+      await panel.field('Loại').getByText('Chọn loại').click({ timeout: 10_000 });
+      const option = panel.field('Loại').locator('li.list-item').filter({ hasText: TYPES.T1.name }).first();
+      await option.click({ timeout: 10_000 });
+      typeChosen = true;
+    } catch (error) {
+      F.note('Cần xác nhận', `Không chọn được Loại = T1 trong bộ lọc: ${error.message.split('\n')[0]}`);
+      // Đóng menu Loại đang mở (lớp .backdrop-control phủ cả nút Áp dụng).
+      for (const backdrop of await page.locator('.backdrop-control').all()) await backdrop.dispatchEvent('click').catch(() => {});
+    }
+    const loaded = page.waitForResponse(r => /\/im_api\/announcements\/list\//.test(r.url()) && r.request().method() === 'POST', { timeout: 30_000 });
+    await panel.apply.click();
+    const items = F.arrayOf(await (await loaded).json());
+    F.note('Quan sát', `Áp dụng lọc: ${items.length} dòng; đã chọn loại T1=${typeChosen}`);
+    // Không chọn được Loại thì case không kiểm đủ 5 trường: fail (soft) nhưng vẫn chạy tiếp phần Đặt lại.
+    expect.soft(typeChosen, 'Chọn được Loại = T1 trong bộ lọc').toBe(true);
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every(i => i.fromDepartmentId === ISSUER.id && (!typeChosen || i.typeId === TYPES.T1.id))).toBe(true);
+    await expect(A.listPage(page).chips.first()).toBeVisible();
+    return { panel, defaultStatus };
+  }, { role: 'NHAN' });
   await stepWithShot(page, 'Mở lại bộ lọc sau khi áp dụng', async () => {
     await A.openFilter(page).catch(() => {});
   }, { role: 'NHAN' });

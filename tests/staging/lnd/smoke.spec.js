@@ -150,11 +150,14 @@ test.describe('LnD smoke chỉ đọc', () => {
     case: 'LND-SM-09', severity: 'Major', data: '/lnd/dashboard',
     expected: 'Có đủ 8 nhóm menu, mỗi liên kết mở đúng trang tương ứng.',
   })] }, async ({ page }) => {
-    await gotoLnd(page, '/lnd/dashboard');
-    const nav = page.getByRole('list').filter({ has: page.getByText('Quản lý đào tạo', { exact: true }) }).first();
-    for (const { group } of MENU) {
-      await expect(nav.getByText(group, { exact: false }).first(), `Có nhóm menu "${group}"`).toBeAttached();
-    }
+    const nav = await stepWithShot(page, 'Kiểm tra nhóm menu trên Dashboard', async () => {
+      await gotoLnd(page, '/lnd/dashboard');
+      const nav = page.getByRole('list').filter({ has: page.getByText('Quản lý đào tạo', { exact: true }) }).first();
+      for (const { group } of MENU) {
+        await expect(nav.getByText(group, { exact: false }).first(), `Có nhóm menu "${group}"`).toBeAttached();
+      }
+      return nav;
+    }, { role });
     for (const { group, link, path } of MENU) {
       await stepWithShot(page, `${group} → ${link}`, async () => {
         await nav.hover();

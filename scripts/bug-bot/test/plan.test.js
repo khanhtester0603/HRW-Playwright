@@ -65,6 +65,10 @@ test('dry run reads every page, saves no bytes and never mutates', async t => {
   const saved = await fs.readFile(path.join(dir,'plan.json'),'utf8')
   assert.doesNotMatch(saved,/bytes|Buffer/)
   assert.equal(digest(JSON.parse(saved)),digest(plan))
+  api.checkImage = () => { throw Error('unsupported CDN') }
+  await main(args,deps) // duplicate needs no upload
+  api.listChildren = async()=>[]
+  await assert.rejects(main(args,deps), /unsupported CDN/)
   api.listChildren = async()=>({items:[],nextCursor:'same'})
   await assert.rejects(main(args,deps))
   assert.equal(writes,0)

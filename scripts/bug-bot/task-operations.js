@@ -216,9 +216,12 @@ function taskOperations({origin, graphql, request, fetchImage = fetch}) {
   }
 
   // A04: POST <origin>/file/upload_multi, multipart field "files". Limit between 15 and 30 MB.
-  async function upload(bytes, name) {
+  function checkImage(bytes) {
     check(CDN.has(origin), 'Chưa xác minh CDN của môi trường Task.')
     check(Buffer.isBuffer(bytes) && bytes.length <= MAX_IMAGE, 'Ảnh vượt 15 MB.')
+  }
+  async function upload(bytes, name) {
+    checkImage(bytes)
     check(/^[\w.-]+\.png$/.test(name))
     const response = await request.post(origin + '/file/upload_multi', {
       multipart:{files:{name, mimeType:'image/png', buffer:bytes}}, maxRedirects:0, maxRetries:0, timeout:60000})
@@ -258,7 +261,7 @@ function taskOperations({origin, graphql, request, fetchImage = fetch}) {
   }
 
   return {priorityMap:PRIORITY, identity, readTask, listMembers, listChildren, taskVisible,
-    createTask, setApproverUserOfTask, upload, updateContent, attach, deleteTask}
+    createTask, setApproverUserOfTask, checkImage, upload, updateContent, attach, deleteTask}
 }
 
 module.exports = {taskOperations, toHtml, fromHtml, canonical, PRIORITY}

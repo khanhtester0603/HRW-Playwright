@@ -17,6 +17,7 @@ function inline(value) {
 }
 
 const reasonLabels = {
+  'api-only': 'bước chỉ kiểm tra API',
   disabled: 'đã tắt chụp',
   'closed-or-url': 'trang đã đóng hoặc URL không hợp lệ',
   'auth-url': 'URL nhạy cảm',
