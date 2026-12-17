@@ -35,4 +35,7 @@ const test = process.env.HRW_KEEP_BROWSER === '1' ? base.extend({
   },
 }) : base;
 
-module.exports = { test, expect, openTestSession };
+const { createStepWithShot } = require('../scripts/bug-bot/evidence');
+const stepWithShot = createStepWithShot(test);
+
+module.exports = { test, expect, openTestSession, stepWithShot };

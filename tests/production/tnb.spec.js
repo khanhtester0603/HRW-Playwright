@@ -1,6 +1,6 @@
 const { checklist } = require('../../fixtures/checklist');
 const { randomUUID } = require('node:crypto');
-const { test, expect, openTestSession } = require('../../fixtures/platform-test');
+const { test, expect, openTestSession, stepWithShot } = require('../../fixtures/platform-test');
 const { loginToHaraworks } = require('../../environments/production/pages/login-page');
 const { accountForRole } = require('../../environments/production/accounts');
 
@@ -29,33 +29,33 @@ test(`TNB · Admin gửi thư nội bộ và ${receiverCode} nhận được`, {
   const subject = `[TNB] Kiểm thử thư nội bộ ${randomUUID()}`;
   const message = `Thư kiểm thử tự động. Mã đối chiếu: ${subject}`;
 
-  await loginToHaraworks(page, 'admin');
+  await stepWithShot(page, 'Đăng nhập admin', () => loginToHaraworks(page, 'admin'), { role: 'admin' });
   const senderMail = new InternalMailPage(page);
 
-  await test.step('Mở trực tiếp form soạn thư', async () => {
+  await stepWithShot(page, 'Mở trực tiếp form soạn thư', async () => {
     await senderMail.openCompose();
-  });
+  }, { role: 'admin' });
 
-  await test.step(`Chọn đúng người nhận ${receiverCode}`, async () => {
+  await stepWithShot(page, `Chọn đúng người nhận ${receiverCode}`, async () => {
     await senderMail.selectReceiver(receiver.username);
-  });
+  }, { role: 'admin' });
 
-  await test.step('Nhập tiêu đề và nội dung rồi gửi thư', async () => {
+  await stepWithShot(page, 'Nhập tiêu đề và nội dung rồi gửi thư', async () => {
     await senderMail.send(subject, message);
-  });
+  }, { role: 'admin' });
 
-  await test.step('Kiểm tra thư có trong mục Đã Gửi của admin', async () => {
+  await stepWithShot(page, 'Kiểm tra thư có trong mục Đã Gửi của admin', async () => {
     await senderMail.expectSent(subject);
-  });
+  }, { role: 'admin' });
 
   const receiverSession = await openTestSession(browser);
   try {
     const receiverPage = await receiverSession.newPage();
-    await loginToHaraworks(receiverPage, receiverRole);
+    await stepWithShot(receiverPage, 'Đăng nhập người nhận', () => loginToHaraworks(receiverPage, receiverRole), { role: receiverRole });
 
-    await test.step(`Mở hộp thư đến của ${receiverCode} và đối chiếu nội dung`, async () => {
+    await stepWithShot(receiverPage, `Mở hộp thư đến của ${receiverCode} và đối chiếu nội dung`, async () => {
       await new InternalMailPage(receiverPage).expectReceived(subject, message);
-    });
+    }, { role: receiverRole });
   } finally {
     await receiverSession.release();
   }
