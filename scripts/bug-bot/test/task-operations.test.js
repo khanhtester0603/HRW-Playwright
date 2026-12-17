@@ -74,6 +74,7 @@ test('write operations send verified mutations with numeric user IDs', async () 
     assignToId:'200000315756', priority:2}), {id:'new'});
   assert.equal(calls[0].variables.t.assignTo_Id, 200000315756);
   assert.equal(calls[0].variables.t.active_Status, true);
+  assert.equal(calls[0].variables.t.is_Draft, false);
   assert.doesNotMatch(calls[0].variables.t.content, /<img/);
   assert.deepEqual(await api.setApproverUserOfTask('new', '200000318020'), {ok:true});
   assert.match(calls[1].query, /approverId:200000318020\)/);

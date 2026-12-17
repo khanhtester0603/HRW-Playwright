@@ -96,3 +96,10 @@ Server nhận 0 và 5 không báo lỗi (0 hiện như 4, 5 hiện như 1). Ánh
 ### A05 — Chống trùng phía server
 
 2 lệnh `createTask` song song cùng payload + 1 lệnh tuần tự → 3 task khác ID. Server **không chống trùng** và không có idempotency key. BOT phải tự khoá và kiểm tra trùng trước khi tạo (đã có trong `state.json`/khoá theo đích).
+
+## is_Draft và mục "Công việc con" (17/12/2026)
+
+- Panel `/task/me/<id>` lấy "Công việc con" bằng `getSubTaskById(is_get_all:false)`. Truy vấn này chỉ trả task con có `is_Draft = false` (và đang mở).
+- UI gửi `is_Draft:false` khi tạo; `createTask` không truyền trường này thì lưu `null` → task vẫn tồn tại, mở được bằng link, nhưng **không hiện** trong danh sách công việc con. Đã kiểm chứng trên sandbox (task `null` bị ẩn, task `false` hiện).
+- BOT luôn gửi `is_Draft:false`. Sửa task đã tạo bằng `setIsDrapOfTask(taskId, isDrap:false)`; đã áp cho AITEST-B01/B02, chỉ trường `is_Draft` thay đổi.
+- Các task con cũ dưới `[QC] test` tạo bằng API (BOT-SMOKE, AITEST [QC] Task con 1/2) vẫn `is_Draft = null`, chưa sửa.

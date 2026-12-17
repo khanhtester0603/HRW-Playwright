@@ -148,7 +148,9 @@ function taskOperations({origin, graphql, request}) {
     const {createTask:row} = await graphql('mutation($t:TaskInput!){createTask(task:$t){id}}', {t:{
       parent_Id:expected.parentId, project_Id:expected.projectId, name:expected.name,
       content:toHtml(expected.content), assignTo_Id:number(expected.assignToId),
-      priority:expected.priority, type:0, status:0, active_Status:true}})
+      priority:expected.priority, type:0, status:0, active_Status:true,
+      // Panel "Công việc con" (is_get_all:false) hides children whose is_Draft is null.
+      is_Draft:false}})
     check(row?.id)
     return {id:row.id}
   }
