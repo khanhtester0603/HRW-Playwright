@@ -6,6 +6,8 @@ const ORIGINS = ['https://tasks.zuizui.io', 'https://tasks.haraworks.vn']
 const PRIORITY = Object.freeze({Critical:1, High:2, Major:3, Minor:4})
 const FIELDS = 'id name parent_Id project_Id is_Deleted status active_Status priority content ' +
   'created_By{id} assignTo{id name} approverEntity{id user_Id} childs{totalCount}'
+const MAX_IMAGE = 15 * 1024 * 1024
+const CDN = new Map([['https://tasks.zuizui.io', 'https://cdn-staging-cf.hrws.cloud']])
 const ALT = /^bot-step-(\d+)-([0-9a-f]{64})$/
 const DONE = 5
 
@@ -63,10 +65,15 @@ function fromHtml(html) {
   const images = []
   const lines = []
   for (const [, body] of String(html || '').matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)) {
-    const img = /<img\b[^>]*\balt="([^"]*)"/.exec(body)
+    const img = /^\s*<img\s+([^>]+)>\s*$/.exec(body)
     if (img) {
-      const m = ALT.exec(img[1])
-      if (m) images.push({stepIndex:Number(m[1]), sha256:m[2]})
+      const attrs = new Map()
+      for (const [, key, value] of img[1].matchAll(/(?:^|\s)([\w-]+)="([^"]*)"/g)) {
+        if (!attrs.has(key)) attrs.set(key, value)
+      }
+      const m = ALT.exec(attrs.get('alt'))
+      if (m && attrs.has('src') && !attrs.has('srcset'))
+        images.push({stepIndex:Number(m[1]), url:unescape(attrs.get('src'))})
       continue
     }
     const strong = /^\s*<strong>([\s\S]*)<\/strong>\s*$/.exec(body)
@@ -81,14 +88,43 @@ function task(row) {
   const {text, images} = fromHtml(row.content)
   return {id:row.id, name:row.name, parentId:row.parent_Id || null, projectId:row.project_Id,
     deleted:row.is_Deleted, status:row.status, active:row.active_Status,
-    closed:typeof row.active_Status === 'boolean' ? !row.active_Status || row.status === DONE : undefined,
+    closed:row.active_Status === false || row.status === DONE ? true :
+      row.active_Status === true && [0,1,2].includes(row.status) ? false : undefined,
     priority:row.priority, content:text, images,
     creatorId:user(row.created_By?.id), assignToId:user(row.assignTo?.id),
     assignToName:typeof row.assignTo?.name === 'string' ? row.assignTo.name : undefined,
     approverId:user(row.approverEntity?.user_Id), childCount:row.childs?.totalCount}
 }
 
-function taskOperations({origin, graphql, request}) {
+function trustedImage(origin, url) {
+  if (typeof url !== 'string') return false
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:' && parsed.origin === CDN.get(origin) && !parsed.username && !parsed.password
+  } catch { return false }
+}
+
+// Use an isolated HTTP client so Task credentials never accompany CDN reads.
+async function imageDigest(fetchImage, url) {
+  try {
+    const response = await fetchImage(url, {credentials:'omit', redirect:'error', signal:AbortSignal.timeout(15000)})
+    if (response.status !== 200 || !/^image\/png(?:;|$)/i.test(response.headers.get('content-type')) ||
+        Number(response.headers.get('content-length')) > MAX_IMAGE) {
+      await response.body?.cancel()
+      return
+    }
+    const hash = createHash('sha256')
+    let size = 0
+    for await (const chunk of response.body) {
+      size += chunk.length
+      if (size > MAX_IMAGE) return
+      hash.update(chunk)
+    }
+    if (size) return hash.digest('hex')
+  } catch { /* Unavailable image. Never log a signed URL or fetch error. */ }
+}
+
+function taskOperations({origin, graphql, request, fetchImage = fetch}) {
   check(ORIGINS.includes(origin), 'Origin không hợp lệ.')
   const uploaded = new Map()
 
@@ -111,10 +147,24 @@ function taskOperations({origin, graphql, request}) {
     return {userId:user(data.Id), orgId:user(data.OrgId)}
   }
 
-  async function readTask(id) {
-    const data = await graphql('query{getTaskById(id:' + key(id) + '){' + FIELDS + '}}', {})
-    check(data.getTaskById?.id === id)
-    return task(data.getTaskById)
+  async function readTask(id, expectedImages = []) {
+    const attachments = expectedImages.length ? ' attachments{name url}' : ''
+    const data = await graphql('query{getTaskById(id:' + key(id) + '){' + FIELDS + attachments + '}}', {})
+    const row = data.getTaskById
+    check(row?.id === id)
+    const current = task(row)
+    const verified = []
+    for (const {stepIndex, sha256} of expectedImages) {
+      const inline = current.images.find(image => image.stepIndex === stepIndex)
+      const file = row.attachments?.find(file => file.name === 'step-' + stepIndex + '.png')
+      for (const url of new Set([inline?.url, file?.url])) {
+        if (trustedImage(origin, url) && await imageDigest(fetchImage, url) === sha256) {
+          verified.push({stepIndex, sha256})
+          break
+        }
+      }
+    }
+    return {...current, images:verified}
   }
 
   async function listMembers(projectId) {
@@ -131,7 +181,7 @@ function taskOperations({origin, graphql, request}) {
     check(Array.isArray(rows) && rows.length === parent.childCount && new Set(rows.map(r => r.id)).size === rows.length)
     return rows.map(row => {
       check(row.parent_Id === parentId && row.project_Id === parent.projectId)
-      return task(row)
+      return {...task(row), images:[]}
     })
   }
 
@@ -163,7 +213,8 @@ function taskOperations({origin, graphql, request}) {
 
   // A04: POST <origin>/file/upload_multi, multipart field "files". Limit between 15 and 30 MB.
   async function upload(bytes, name) {
-    check(Buffer.isBuffer(bytes) && bytes.length <= 15 * 1024 * 1024, 'Ảnh vượt 15 MB.')
+    check(CDN.has(origin), 'Chưa xác minh CDN của môi trường Task.')
+    check(Buffer.isBuffer(bytes) && bytes.length <= MAX_IMAGE, 'Ảnh vượt 15 MB.')
     check(/^[\w.-]+\.png$/.test(name))
     const response = await request.post(origin + '/file/upload_multi', {
       multipart:{files:{name, mimeType:'image/png', buffer:bytes}}, maxRedirects:0, maxRetries:0, timeout:60000})
@@ -172,7 +223,7 @@ function taskOperations({origin, graphql, request}) {
       throw Object.assign(new Error('Mất quyền truy cập.'), {code:'ACCESS_LOST'})
     check(response.ok(), 'Upload thất bại.')
     const url = (await response.json())?.[0]?.file?.url
-    check(typeof url === 'string' && /^https:\/\/[\w.-]+\.hrws\.cloud\//.test(url), 'Upload không trả URL hợp lệ.')
+    check(trustedImage(origin, url), 'Upload không trả URL hợp lệ.')
     const sha256 = createHash('sha256').update(bytes).digest('hex')
     uploaded.set(url, sha256)
     return {id:url, url, sha256}
@@ -188,11 +239,12 @@ function taskOperations({origin, graphql, request}) {
     return data.updateTaskContent === true ? {ok:true} : false
   }
 
-  async function attach(id, bytes, name) {
-    const file = await upload(bytes, name)
-    const data = await graphql('mutation($id:String!,$add:[AttachmentOfTaskInput]){updateAttachmentOfTask(id:$id,attachmentOfAdd:$add,attachmentIdOfDelete:[])}',
-      {id, add:[{name, url:file.url, isConfig:false}]})
-    return data.updateAttachmentOfTask === false ? false : {ok:true}
+  async function attach(taskId, bytes, name, file) {
+    file ??= await upload(bytes, name)
+    check(uploaded.has(file.url))
+    const data = await graphql('mutation($taskId:String!,$add:[AttachmentOfTaskInput]){updateAttachmentOfTask(id:$taskId,attachmentOfAdd:$add,attachmentIdOfDelete:[])}',
+      {taskId, add:[{name, url:file.url, isConfig:false}]})
+    return data.updateAttachmentOfTask === true ? {ok:true} : false
   }
 
   async function deleteTask(id) {

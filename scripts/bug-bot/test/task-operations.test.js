@@ -16,7 +16,7 @@ test('markdown → HTML → text round trip equals canonical markdown', () => {
   assert.ok(html.indexOf('1. Mở màn hình') < html.indexOf('<img') && html.indexOf('<img') < html.indexOf('2. Bấm Lưu'));
   const back = fromHtml(html);
   assert.equal(back.text, canonical(md));
-  assert.deepEqual(back.images, [{stepIndex:1, sha256:sha}]);
+  assert.deepEqual(back.images, [{stepIndex:1, url:'https://cdn-staging-cf.hrws.cloud/x.png'}]);
   assert.equal(fromHtml(toHtml(md)).images.length, 0);
 });
 
@@ -94,4 +94,81 @@ test('upload stops on lost access', async () => {
 
 test('rejects unknown origins', () => {
   assert.throws(() => taskOperations({origin:'https://evil.example', graphql:async () => ({}), request:{}}));
+});
+
+const cdn = 'https://cdn-staging-cf.hrws.cloud/o/test.png?x=1&signature=secret';
+const bytes = Buffer.from('fixture');
+const expected = {stepIndex:1, sha256:require('node:crypto').createHash('sha256').update(bytes).digest('hex')};
+const png = body => new Response(body, {headers:{'Content-Type':'image/png'}});
+
+test('inline verification hashes the unescaped source, ignoring matching alt on invalid responses', async () => {
+  const calls = [];
+  const row = {id:'t', name:'Task', project_Id:'p', is_Deleted:false};
+  let reply;
+  const api = taskOperations({origin, graphql:async () => ({getTaskById:row}),
+    fetchImage:async (url, options) => { calls.push({url,options}); return reply(); }});
+  const read = async url => {
+    row.content = toHtml(md, [{...expected, url}]);
+    return (await api.readTask('t', [expected])).images;
+  };
+  for (const url of ['https://bad.hrws.cloud/test', 'https://user@cdn-staging-cf.hrws.cloud/a',
+    'http://cdn-staging-cf.hrws.cloud/a', 'https://cdn-staging-cf.hrws.cloud.evil.example/x']) {
+    assert.deepEqual(await read(url), []);
+  }
+  assert.equal(calls.length, 0);
+  for (reply of [() => { throw Error('timeout'); }, () => new Response(null, {status:404}),
+    () => new Response(null, {status:302}), () => png('different'), () => new Response(bytes)]) {
+    assert.deepEqual(await read(cdn), []);
+  }
+  reply = () => png(bytes);
+  assert.deepEqual(await read(cdn), [expected]);
+  for (const {url,options} of calls) {
+    assert.equal(url, cdn);
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.headers, undefined);
+    assert.ok(options.signal instanceof AbortSignal);
+  }
+});
+
+test('publish reuses one upload for fallback, verifies stored attachment bytes and reconciles read-only', async () => {
+  const {publishOne, reconcile} = require('../publish');
+  const row = {id:'t', name:'[BUG] K – bug', project_Id:'p', parent_Id:'qc', is_Deleted:false,
+    priority:2, created_By:{id:1}, assignTo:{id:2}, approverEntity:{user_Id:3}, content:toHtml(md)};
+  let uploads = 0;
+  const mutations = [];
+  const reads = [];
+  const api = taskOperations({origin, request:{post:async () => {
+    uploads++;
+    return response({json:[{file:{url:cdn}}]});
+  }}, graphql:async (query, variables) => {
+    if (query.includes('createTask')) return {createTask:{id:'t'}};
+    if (query.includes('setApproverUserOfTask')) return {setApproverUserOfTask:true};
+    if (query.includes('updateTaskContent')) return {updateTaskContent:false};
+    if (query.includes('updateAttachmentOfTask')) {
+      mutations.push({query, variables});
+      row.attachments = variables.add;
+      return {updateAttachmentOfTask:true};
+    }
+    reads.push(query);
+    return {getTaskById:row};
+  }, fetchImage:async url => png(url === cdn ? bytes : 'different')});
+  api.listChildren = () => [];
+  const saves = [];
+  const dest = {origin, projectId:'p', qcId:'qc', botId:'1', assigneeId:'2', approverId:'3'};
+  const result = await publishOne(api, {dest, key:'K', title:'bug', runId:'r', action:'create',
+    priority:2, content:md, matches:[], images:[{stepIndex:1, bytes}]}, {save:entry => saves.push(entry)});
+  assert.equal(result.status,'logged');
+  assert.equal(uploads, 1);
+  assert.match(mutations[0].query, /updateAttachmentOfTask\(id:\$taskId,attachmentOfAdd:\$add,attachmentIdOfDelete:\[\]\)/);
+  assert.deepEqual(mutations[0].variables, {taskId:'t', add:[{name:'step-1.png', url:cdn, isConfig:false}]});
+  assert.match(reads[0], /attachments\{name url\}/);
+  assert.doesNotMatch(JSON.stringify(saves), /signature/);
+  assert.equal((await reconcile(api, saves[1])).status,'logged');
+  row.attachments = [{name:'step-1.png', url:cdn + 'wrong'}];
+  const review = await reconcile(api, saves[1]);
+  assert.equal(review.status,'needs_review');
+  assert.equal(review.link,origin + '/task/me/t');
+  assert.deepEqual(review.missingImages,[1]);
+  assert.equal(mutations.length, 1);
 });

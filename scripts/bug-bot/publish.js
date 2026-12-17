@@ -26,7 +26,7 @@ async function verify(api, entry, store, step = 'readTask') {
   const {taskId, expected, dest, images} = entry
   let missingImages = images.map(i => i.stepIndex)
   try {
-    const task = checked(await api.readTask(taskId))
+    const task = checked(await api.readTask(taskId, images))
     missingImages = images.filter(i => !task.images?.some(actual =>
       actual.stepIndex === i.stepIndex && actual.sha256 === i.sha256)).map(i => i.stepIndex)
     const fields = {...expected, content:canonical(expected.content), id:taskId, deleted:false, creatorId:dest.botId, approverId:dest.approverId}
@@ -68,15 +68,21 @@ async function addImages(api, id, content, images) {
   const inline = []
   for (const {stepIndex, bytes} of images) {
     const name = 'step-' + stepIndex + '.png'
+    let file
     try {
-      const file = checked(await api.upload(bytes, name))
+      file = checked(await api.upload(bytes, name))
       if (!file?.id) throw Error('Missing upload')
       const next = [...inline, {stepIndex, id:file.id}]
       checked(await api.updateContent(id, content, next))
       inline.push(next.at(-1))
     } catch (error) {
       if (error?.code === 'ACCESS_LOST') throw error
-      checked(await api.attach(id, bytes, name))
+      try {
+        checked(await api.attach(id, bytes, name, file))
+      } catch (failure) {
+        // Keep subsequent steps. Final readback determines which images are missing.
+        if (failure?.code === 'ACCESS_LOST') throw failure
+      }
     }
   }
 }
@@ -113,7 +119,7 @@ async function publishOne(api, item, store) {
     await store.save(saved)
     return saved
   }
-  const pending = await save({dest, key, runId, expected, snapshot, status:'creating',
+  const pending = await save({dest, key, runId, expected, snapshot, evidence:item.evidence, status:'creating',
     operationId:randomUUID(), images:images.map(({stepIndex,bytes}) =>
       ({stepIndex, sha256:createHash('sha256').update(bytes).digest('hex')}))})
   let created

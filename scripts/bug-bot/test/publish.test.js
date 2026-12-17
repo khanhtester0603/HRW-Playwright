@@ -149,3 +149,19 @@ test('plainTitle decodes report entities and drops repeated key', () => {
   assert.equal(plainTitle('DEPL-H11', 'DEPL-H11 &#91;API&#93; Người không phải người duyệt'), '[API] Người không phải người duyệt');
   assert.equal(plainTitle('AITEST-B01', 'Nút lưu &#60;b&#62;'), 'Nút lưu <b>');
 });
+
+test('failed fallback preserves evidence and does not block later steps', async () => {
+  const {api, store, saves} = setup()
+  const evidence = {expected:2, captured:2}
+  api.attach = () => { throw Error('failed') }
+  const update = api.updateContent
+  api.updateContent = (id, content, inline) => {
+    if (inline[0].stepIndex === 1) return false
+    return update(id, content, inline)
+  }
+  const result = await publishOne(api, {...item, evidence, images:[image, {...image, stepIndex:1}]}, store)
+  assert.equal(result.status, 'needs_review')
+  assert.deepEqual(result.missingImages, [1])
+  assert.equal(result.link, dest.origin + '/task/me/new')
+  for (const entry of saves) assert.deepEqual(entry.evidence, evidence)
+})
