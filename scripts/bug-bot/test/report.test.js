@@ -32,7 +32,9 @@ test('report / Tạo và đọc report QC', async t => {
   assert.deepEqual(selected.map(b => b.key), ['E1']);
   assert.equal(selected[0].title, 'QC đã sửa');
   assert.doesNotMatch(selected[0].content, /secret/);
-  await syncStatus(file, [{runId:run.runId,key:'E1',status:'logged'}]);
+  await assert.rejects(syncStatus(file, [], 'stale'));
+  const newHash = await syncStatus(file, [{runId:run.runId,key:'E1',status:'logged'}]);
+  assert.equal(newHash,require('node:crypto').createHash('sha256').update(await read()).digest('hex'));
   assert.equal((await read()).match(/logged/g).length, 1);
   await assert.rejects(writeReport({...run,sourceId:'b'},root));
   for (const invalid of [edit.replace('project: staging','project: production'),

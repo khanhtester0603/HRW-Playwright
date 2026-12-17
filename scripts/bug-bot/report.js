@@ -190,14 +190,18 @@ async function readSelection(file) {
   }
   return result;
 }
-async function syncStatus(file, entries) {
+async function syncStatus(file, entries, expectedHash) {
+  const hash = value => require('node:crypto').createHash('sha256').update(value).digest('hex');
   const {text,lines,blocks} = await load(file);
+  if (expectedHash !== undefined) check(hash(text) === expectedHash);
   for (const {index,bug} of blocks) {
     const entry = entries.findLast(e => e.runId === bug.runId && e.key === bug.key);
     if (entry) lines[index] = 'Trạng thái log: ' + [entry.status,entry.link,entry.time,entry.error]
       .filter(Boolean).map(line).join(' · ');
   }
-  await atomic(file,lines.join(text.includes('\r\n') ? '\r\n' : '\n'),{previous:text});
+  const updated = lines.join(text.includes('\r\n') ? '\r\n' : '\n' );
+  await atomic(file,updated,{previous:text});
+  return hash(updated);
 }
 
 async function main() {
