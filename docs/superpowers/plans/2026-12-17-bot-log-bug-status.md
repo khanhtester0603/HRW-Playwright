@@ -2,7 +2,7 @@
 
 **Cập nhật ngày 17/12/2026** · Nhánh `feature/bug-bot` · Chưa merge vào `main`
 
-**QC có thể tạo và chỉnh sửa báo cáo Markdown ngay.** Một phiên Playwright riêng đã tạo thành công một bug trên staging. CLI `bug:log` vẫn chặn kết nối Task thật, kể cả khi chạy thử. Bước tiếp theo là xác minh danh tính phiên, trạng thái task và cách ánh xạ độ ưu tiên trước khi tích hợp API vào CLI.
+**BOT đã log bug thật trên staging bằng CLI `bug:log`.** Nhóm A, B (trừ B02, B07) và C01, C04 đã xong. Module DEPL đã có ảnh theo bước và thông tin bug cho 8 case có bug đã biết. Ngày 17/12, BOT đã log 8 bug DEPL vào `[QC] test` của "Task cha". Việc còn lại: ổn định ảnh khi chạy cả bộ, mở rộng sang LND/ANNOUNCEMENT/SHIFT (C02, C03), kiểm C05, rồi nghiệm thu D và E.
 
 ## 1. Quy trình đã duyệt
 
@@ -20,10 +20,10 @@ Thiết kế và kế hoạch ban đầu đã được duyệt. Nhóm triển kh
 | Hạng mục | Kết quả |
 |---|---|
 | Đọc kết quả và tạo báo cáo | Đã thử với JSON từ terminal và Platform. Các lần chạy cũ thiếu tên project cần truyền `--env`. |
-| Bằng chứng theo bước | Đã thử bằng Chromium cục bộ và tích hợp helper vào TNB. Các test chỉ dùng `test.step` có thể thiếu URL và ảnh. Ảnh BOT hiện che toàn bộ chữ và media. |
+| Bằng chứng theo bước | Đã có cho TNB và 8 case DEPL. Chỉ che có chọn lọc (ảnh/video, ô email/tel/password, chữ giống email, số điện thoại, dãy số dài); chữ, nút và tên task vẫn đọc được. Chạy riêng từng case thì chụp đủ ảnh. Chạy cả bộ DEPL 121 test thì một số bước bị thiếu ảnh; đã nới thời gian chờ và ghi lý do bỏ qua vào metadata, chưa kiểm lại trên một lượt chạy cả bộ. |
 | Phân quyền, duyệt kế hoạch, chống trùng | Đã kiểm thử cục bộ với API giả, gồm thay đổi report sau khi duyệt, chạy đồng thời và chạy lại. |
-| Tạo task và phục hồi | Đã kiểm thử với API giả, gồm timeout, crash và lỗi upload. Chưa nghiệm thu toàn bộ qua CLI trên staging. |
-| Kiểm thử tự động | 55/55 kiểm thử cục bộ đạt tại mốc kiểm chứng. Playwright liệt kê được 269 test trong 26 file. Chưa chạy toàn bộ 269 test trong đợt này. |
+| Tạo task và phục hồi | Đã log thật qua CLI trên staging (2 bug AITEST, 8 bug DEPL), có đọc lại và chạy lại cho kết quả `skip`. Timeout và crash mới kiểm bằng API giả. |
+| Kiểm thử tự động | 66/66 kiểm thử cục bộ của bug-bot đạt. Bộ DEPL (121 test) đã chạy đầy đủ 2 lượt trên staging THL; mỗi lượt tự dọn hết chương trình AITEST. |
 | Production DEMO | Chưa thực hiện thao tác trên production. |
 
 ### Các file của một lần chạy
@@ -40,7 +40,7 @@ Thiết kế và kế hoạch ban đầu đã được duyệt. Nhóm triển kh
 
 - **Dự án** — Test 3 · [Task function](https://tasks.zuizui.io/task/project/6aa8f879657676f2e55d8e5d/6b234bd9eb26056109ba4cd1)
 - **Tài khoản** — QC cho phép dùng `ZUIZUI` mặc định. `ZUIZUI_AITEST` yêu cầu đổi mật khẩu. Chưa cấu hình BOT riêng.
-- **Bug mẫu** — [BOT-SMOKE-20261217 – Kiểm thử BOT trên staging](https://tasks.zuizui.io/task/project/6aa8f879657676f2e55d8e5d/6b23829feb26056109ba7b43). Giữ lại để QC đối chiếu.
+- **Bug mẫu** — BOT-SMOKE-20261217 đã xoá theo yêu cầu QC. Dưới `[QC] test` hiện có AITEST-B01/B02 và 8 bug DEPL (mục 3.1).
 
 | API | Kết quả đã xác minh |
 |---|---|
@@ -51,6 +51,34 @@ Thiết kế và kế hoạch ban đầu đã được duyệt. Nhóm triển kh
 | `/file/upload_multi`, `updateAttachmentOfTask` | Đính kèm thành công một PNG minh hoạ. Trình duyệt tải lại ảnh giống từng byte với file gốc. |
 
 Lần thử này xác nhận đường ghi qua API và file đính kèm. Cần kiểm tra riêng ảnh trong mô tả, trạng thái task đã đóng, khả năng chống trùng phía server và quy trình bằng tài khoản BOT thật.
+
+### 3.1. Đợt log bug DEPL ngày 17/12/2026
+
+Lượt `C03R21548` chạy đủ 121 test DEPL trên staging THL (93 đạt, 22 thất bại, 6 bỏ qua; 23 chương trình AITEST đã dọn). QC chọn log 8 bug thật; 14 mục còn lại do lỗi script nên không log. Report: `.bug-reports/staging-712ee7bf22eff0a59ea8e945/report.md`. Người thực hiện: Đỗ Hải Đăng. Người duyệt: Lâm Ngô Khánh.
+
+| Bug | Mức độ | Kết quả thực tế | Ảnh | Task |
+|---|---|---|---|---|
+| DEPL-E16 | Critical | DUYET1 (vòng 1) gọi `changestatus?status=3` thì chương trình thành Đã ban hành, bỏ qua vòng 2 | 2/4 | [6b23acf5](https://tasks.zuizui.io/task/me/6b23acf5f57357d092399598) |
+| DEPL-H11 | Critical | CANHAN (không phải người duyệt) duyệt được kết quả CV5 qua API | 0 | [6b23ace3](https://tasks.zuizui.io/task/me/6b23ace3f57357d09239958f) |
+| DEPL-G09 | High | NVCH hoàn thành hộ CV2 của CANHAN qua API | 2/2 | [6b23acdc](https://tasks.zuizui.io/task/me/6b23acdcf57357d09239958c) |
+| DEPL-B12 | Major | Người nhận thông báo NGOAI không thấy chương trình ở `/deploy/doing` | 1/3 | [6b23acef](https://tasks.zuizui.io/task/me/6b23aceff57357d092399595) |
+| DEPL-J08 | Major | Tìm đúng tên đầy đủ ra 20 dòng, 19 dòng khác tên (tìm theo từng từ rời) | 0/2 | [6b23ace9](https://tasks.zuizui.io/task/me/6b23ace9f57357d092399592) |
+| DEPL-B02 | Major | Lưu nháp lần 2 tạo bản nháp trùng, URL không chuyển `/deploy/create/:id` | 4/4 | [6b23acc8](https://tasks.zuizui.io/task/me/6b23acc8f57357d092399586) |
+| DEPL-E07 | Minor | Ô Lý do từ chối nhận 301 ký tự, không báo lỗi | 2/2 | [6b23acd3](https://tasks.zuizui.io/task/me/6b23acd3f57357d092399589) |
+| DEPL-I04 | Minor | Ô Nội dung thông báo nhận 301 ký tự, không báo lỗi | 0/2 | [6b23acfe](https://tasks.zuizui.io/task/me/6b23acfef57357d09239959b) |
+
+**Thay đổi trong đợt này:**
+- Chép bộ test DEPL từ worktree `hermit` (trước đó chưa commit ở đâu) sang nhánh này.
+- `verdict` làm test thất bại khi case bị đánh Fail và gắn annotation từ `fixtures/depl/depl-bugs.js`. Mỗi case chỉ báo một bug trong một lượt, vì H11 được kiểm ở nhiều test.
+- Sửa các case trước đây Pass sai: G09 đọc khung chi tiết khi chưa tải xong; E07 và I04 nhầm nhãn "(Tối đa 300 ký tự)" là thông báo lỗi.
+- J08 kiểm thêm bước tìm theo tên đầy đủ. B02 có thêm bước bấm Lưu nháp lần 2 để chứng minh có bản trùng.
+- Tên bug trên Task là chữ thường: không còn mã `&#91;…&#93;` và không lặp lại mã case.
+
+**Việc còn tồn sau đợt này:**
+- Một số bước thiếu ảnh khi chạy cả bộ. Cần một lượt chạy cả bộ để kiểm lại sau khi đã nới thời gian chờ (commit `8a58290`).
+- Bản H11 ở file 04 chưa chụp ảnh theo bước, mà lại là bản được đưa vào report.
+- 14 test thất bại do lỗi script (B01, B03, B13, C01, C03, C06, C09, C12, D07, I11, E06, H09, G04, G10, I03, I09, A04 và một số khác) cần sửa.
+- Kết quả mong đợi của H09 sai theo bug report (BUG-08 đã rút lại), cần sửa test case.
 
 ## 4. Kế hoạch triển khai tiếp theo
 
@@ -84,9 +112,9 @@ Lần thử này xác nhận đường ghi qua API và file đính kèm. Cần k
 ### C. Hoàn thiện chất lượng báo cáo
 
 - [x] C01 — Che dữ liệu nhạy cảm có chọn lọc để giữ lại chữ cần đối chiếu. Bỏ ảnh nếu không thể bảo đảm an toàn. *Giữ chữ và giá trị ô nhập thường (tên task); che ảnh/video, ô email/tel/password, phần tử riêng tư và chữ/giá trị giống email, số điện thoại, dãy số ≥ 9 chữ số. Đã kiểm trên trang Task staging.*
-- [ ] C02 — Bổ sung annotation `case`, `expected`, `severity` và `data` cho test ưu tiên.
+- [ ] C02 — Bổ sung annotation `case`, `expected`, `severity` và `data` cho test ưu tiên. *DEPL xong cho 8 case có bug (`fixtures/depl/depl-bugs.js`); còn LND, ANNOUNCEMENT, SHIFT.*
 - [ ] C03 — Mở rộng `stepWithShot` theo thứ tự đề xuất DEPL, LND, ANNOUNCEMENT, SHIFT, rà lại TNB rồi đến các module khác.
-  - 17/12 DEPL: chép bộ test DEPL từ worktree hermit (chưa commit ở đâu) sang nhánh này. `verdict` làm test thất bại khi case bị đánh Fail và gắn annotation từ `fixtures/depl/depl-bugs.js` (8 case E16, H11, G09, B12, B02, J08, E07, I04). Đã chạy thật B02 trên staging, lượt C03B021447: chụp 4 bước, tái hiện được nháp trùng, report bug-bot đủ mục; 2 nháp AITEST đã dọn. Còn lại: bọc stepWithShot cho 7 case kia.
+  - 17/12 DEPL: xong ảnh theo bước cho 8 case B02, E16, H11 (file 06b), G09, B12, J08, E07, I04. Đã log 8 bug lên staging (mục 3.1). Còn lại: H11 ở file 04, ổn định ảnh khi chạy cả bộ, rồi đến LND → ANNOUNCEMENT → SHIFT.
 - [x] C04 — Chuẩn hoá mô tả, URL, bước tái hiện, kết quả mong đợi, kết quả thực tế và dữ liệu test. *Thêm mục "Mức độ nghiêm trọng" trước Data test; ảnh trong mô tả cao tối đa 480px; bảng chạy thử hiện tên người thực hiện/duyệt.*
 - [ ] C05 — Kiểm tra đa tài khoản, nhiều phiên, retry và bước thiếu bằng chứng.
 
