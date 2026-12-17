@@ -29,6 +29,7 @@ test('evidence / Thu bằng chứng đúng phiên', async t => {
   process.env.HRW_STEP_SHOTS = '0';
   assert.equal(await run(sender), 42);
   assert.ok(!read(1).screenshot);
+  assert.equal(read(1).screenshotSkipped, 'disabled');
   process.env.HRW_STEP_SHOTS = '1';
   const originalError = Error('original');
   const caught = await run(receiver, () => { throw originalError; }).catch(e => e);
@@ -57,9 +58,10 @@ test('evidence / Thu bằng chứng đúng phiên', async t => {
   assert.ok(!read(6).screenshot);
   assert.ok(!fs.existsSync(info.outputPath('step-6.png')));
   await sender.goto('http://local.test/sender');
-  sender.screenshot = async ({ timeout }) => { assert.ok(timeout > 0); throw Error('timeout'); };
+  sender.screenshot = async ({ timeout }) => { assert.ok(timeout > 0); throw Error('fake credential leaked'); };
   assert.equal(await run(sender), 42);
   assert.ok(!read(7).screenshot);
+  assert.equal(read(7).screenshotSkipped, 'capture-error');
   assert.deepEqual(bugAnnotations({ case: 'TNB-1', data: 'password=foo' }), [
     { type: 'case', description: 'TNB-1' }, { type: 'data', description: '[redacted]' },
   ]);
@@ -80,7 +82,6 @@ test('evidence / Che có chọn lọc, giữ chữ để QC đối chiếu', asy
   let masked;
   const screenshot = page.screenshot.bind(page);
   page.screenshot = async options => {
-    assert.equal(options.style, undefined);
     masked = await options.mask[0].evaluateAll(list => list.map(e => e.id).filter(Boolean));
     return screenshot(options);
   };
@@ -91,4 +92,81 @@ test('evidence / Che có chọn lọc, giữ chữ để QC đối chiếu', asy
   assert.deepEqual(masked.sort(), ['em', 'mail', 'phone', 'pic', 'tel']);
   assert.equal(await page.locator('[data-bot-mask]').count(), 0);
   assert.ok(fs.statSync(path.join(dir, 'step-1.png')).size);
+});
+
+test('evidence / Verify redaction in the saved PNG and skip unsafe frames', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'shots-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const previous = process.env.HRW_STEP_SHOTS;
+  t.after(() => previous === undefined ? delete process.env.HRW_STEP_SHOTS : process.env.HRW_STEP_SHOTS = previous);
+  process.env.HRW_STEP_SHOTS = '1';
+  const info = { project: { name: 'local' }, testId: 'id', retry: 0,
+    outputPath: name => path.join(dir, name),
+    attach: async (name, options) => {
+      if (options.body) fs.writeFileSync(info.outputPath(name), options.body);
+    } };
+  const step = createStepWithShot({ info: () => info, step: (_, fn) => fn() });
+  const page = await browser.newPage();
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }));
+  await page.goto('http://local.test/form');
+  let index = 0;
+  async function run(html) {
+    await page.setContent(html);
+    await step(page, 'Save', async () => {}, { role: 'qc' });
+    return JSON.parse(fs.readFileSync(info.outputPath('step-' + ++index + '.json')));
+  }
+  const fields = [
+    '<input name=access_token value=abcd>',
+    '<textarea>Cookie: sid=fake</textarea>',
+    '<input value="Authorization: Bearer fake">',
+    '<input placeholder="Basic YWJjZGVmZw==">',
+    '<input value="eyJfake.payload.signature">',
+    '<input value="abcdefghijklmnopqrstuvwxyz0123456789ABCD">',
+    '<select name=token><option>fake</option></select>',
+    '<div contenteditable>fake</div>',
+    '<div role=textbox>fake</div>',
+    '<div data-sensitive>fake</div>',
+    '<input value="Task title">',
+  ];
+  const metadata = await run('<style>body{margin:0}body>*{display:block;width:250px;height:32px;margin:0;box-sizing:border-box}</style>' + fields.join(''));
+  assert.equal(await page.locator('[data-bot-mask]').count(), 0);
+  assert.equal(await page.locator('input').first().evaluate(el => getComputedStyle(el).opacity), '1');
+  const png = fs.readFileSync(info.outputPath(metadata.screenshot)).toString('base64');
+  const covered = await page.evaluate(async data => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + data;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    return [...document.body.children].map(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return ctx.getImageData(x, y, width, height).data.every((v, i) => v === [255, 0, 255, 255][i % 4]);
+    });
+  }, png);
+  assert.deepEqual(covered, fields.map((_, i) => i < fields.length - 1));
+  for (const [html, reason] of [
+    ['<span>Cookie</span><div>sid=foo</div>', 'sensitive-text'],
+    ['<span>Access To<b>ken</b></span><div>abc</div>', 'sensitive-text'],
+    ['Authorization: Basic fake', 'sensitive-text'],
+    ['<style>div::after{content:"token=fake"}</style><div></div>', 'sensitive-text'],
+    ['<div data-private style="display:contents">fake</div>', 'unsafe-element'],
+    ['<div id=host></div><script>host.attachShadow({mode:"open"}).innerHTML="fake"</script>', 'unsafe-element'],
+    ['<secret-box></secret-box>', 'unsafe-element'],
+    ['<canvas></canvas>', 'unsafe-element'],
+  ]) {
+    assert.equal((await run(html)).screenshotSkipped, reason);
+    assert.ok(!fs.existsSync(info.outputPath('step-' + index + '.png')));
+  }
+  const screenshot = page.screenshot.bind(page);
+  page.screenshot = async options => {
+    await page.fill('input', 'Bearer fake');
+    return screenshot(options);
+  };
+  assert.equal((await run('<input value="Task">')).screenshotSkipped, 'page-changed');
+  assert.equal(await page.locator('[data-bot-mask]').count(), 0);
 });

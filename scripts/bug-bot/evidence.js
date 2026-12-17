@@ -3,40 +3,89 @@ const { sanitize, safeUrl } = require('./sanitize');
 
 const authentication = /login|sign[ -]?in|account|auth|verif|recover|reset|password|otp|đăng nhập|xác (minh|thực)|khôi phục|mật khẩu/i;
 
+// Runs in the page. Keep field contents in this context, even when checking for
+// edits between inspection and capture.
+function prepareMasks(authenticationSource) {
+  const credential = /token|cookie|authorization|bearer\b|basic\s+\S{8,}|password|passwd|secret|api[-_ ]?key|session[-_ ]?id|_hid|eyJ[\w-]+\.[\w-]+\.[\w-]+|[\w-]{40,}/iu;
+  const personal = /[^\s@]+@[^\s@]+|(?<![\w-])(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\w)|\d{9,}/iu;
+  const sensitive = text => credential.test(text) || personal.test(text);
+  const marker = 'data-bot-mask';
+  const marked = new Set();
+  const values = new Map();
+  // A credential label and its value can be in different nodes.
+  const text = document.body.innerText;
+  if (credential.test(text)) return { skip: 'sensitive-text' };
+  if (new RegExp(authenticationSource, 'i').test(text)) return { skip: 'auth-text' };
+  if (document.querySelector('iframe, canvas, object, embed, input[type=password], [autocomplete*=password i], [autocomplete=one-time-code]')) {
+    return { skip: 'unsafe-element' };
+  }
+  for (const el of document.querySelectorAll('*')) {
+    // Closed roots on custom elements cannot be inspected.
+    if (el.shadowRoot || el.localName.includes('-') || el.hasAttribute('is')) return { skip: 'unsafe-element' };
+    for (const pseudo of ['::before', '::after']) {
+      if (sensitive(getComputedStyle(el, pseudo).content)) return { skip: 'sensitive-text' };
+    }
+    if (el.matches('input, textarea, select')) {
+      values.set(el, el.value);
+      if (sensitive(el.value) || sensitive(el.placeholder || '') ||
+          ['name', 'id', 'autocomplete', 'aria-label', 'title'].some(attr => credential.test(el.getAttribute(attr) || ''))) {
+        marked.add(el);
+      }
+    }
+    if (el.matches('input[type=email], input[type=tel], input[type=file], [data-private], [data-sensitive], img, video, [contenteditable], [role=textbox], [role=combobox]')) {
+      marked.add(el);
+    }
+  }
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (sensitive(node.nodeValue) && !node.parentElement.matches('script, style, textarea, option')) {
+      marked.add(node.parentElement);
+    }
+  }
+  for (const el of marked) {
+    if (getComputedStyle(el).display === 'contents') return { skip: 'unsafe-element' };
+  }
+  const added = [...marked].filter(el => !el.hasAttribute(marker));
+  for (const el of added) el.setAttribute(marker, '');
+  let changed = false;
+  const observer = new MutationObserver(() => { changed = true; });
+  const body = document.body;
+  observer.observe(body, { subtree: true, attributes: true, childList: true, characterData: true });
+  return {
+    finish() {
+      observer.disconnect();
+      for (const el of added) el.removeAttribute(marker);
+      return body !== document.body || changed || [...values].some(([field, value]) => field.value !== value);
+    },
+  };
+}
+
 async function capture(page, info, name, raw) {
-  if (process.env.HRW_STEP_SHOTS !== '1') return;
+  if (process.env.HRW_STEP_SHOTS !== '1') return { skip: 'disabled' };
   if (page.isClosed() || !safeUrl(raw)) return { skip: 'closed-or-url' };
   const url = new URL(raw);
   if (authentication.test(decodeURIComponent(raw)) || safeUrl(raw) !== url.origin + url.pathname) return { skip: 'auth-url' };
-  const unsafe = page.locator('iframe, canvas, object, embed, input[type=password], [autocomplete*=password i], [autocomplete=one-time-code]');
-  if (await unsafe.count()) return { skip: 'unsafe-element' };
-  if (authentication.test(await page.locator('body').innerText({ timeout: 5000 }))) return { skip: 'auth-text' };
   if (page.url() !== raw) return { skip: 'url-changed' };
 
-  // Keep labels, buttons, messages and ordinary field values readable for QC. Mask photos,
-  // email/phone/password fields and any text or value that looks like an email, phone or long ID.
-  const marker = 'data-bot-mask';
-  await page.evaluate(([attr, sources]) => {
-    const patterns = sources.map(s => new RegExp(s, 'iu'));
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (patterns.some(p => p.test(node.nodeValue))) node.parentElement?.setAttribute(attr, '');
-    }
-    // Field values stay visible (task titles live in inputs) unless they look personal.
-    for (const field of document.querySelectorAll('input, textarea')) {
-      if (patterns.some(p => p.test(field.value))) field.setAttribute(attr, '');
-    }
-  }, [marker, [String.raw`[^\s@]+@[^\s@]+\.[^\s@]+`, String.raw`(?<![\w-])(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\w)`, String.raw`\b\d{9,19}\b`]]);
+  const guard = await page.evaluateHandle(prepareMasks, authentication.source);
   let bytes;
+  let changed;
   try {
+    const skip = await guard.evaluate(state => state.skip);
+    if (skip) return { skip };
     bytes = await page.screenshot({
       timeout: 10_000,
-      mask: [page.locator('input[type=email], input[type=tel], input[type=password], [data-private], [data-sensitive], img, video, [' + marker + ']')],
+      caret: 'initial',
+      // Hide content overflowing the rectangular mask.
+      style: '[data-bot-mask] { opacity: 0 !important; transition: none !important; }',
+      mask: [page.locator('[data-bot-mask]')],
     });
   } finally {
-    await page.evaluate(attr => document.querySelectorAll('[' + attr + ']').forEach(e => e.removeAttribute(attr)), marker).catch(() => {});
+    changed = await guard.evaluate(state => state.finish?.()).catch(() => true);
+    await guard.dispose();
   }
   if (page.url() !== raw) return { skip: 'url-changed-after' };
+  if (changed) return { skip: 'page-changed' };
   const path = info.outputPath(name);
   try {
     await fs.writeFile(path, bytes);
@@ -72,7 +121,7 @@ function createStepWithShot(test) {
         throw error;
       } finally {
         const name = 'step-' + stepIndex;
-        const shot = await capture(page, info, name + '.png', raw).catch(error => ({ skip: 'error: ' + String(error.message).split('\n')[0].slice(0, 80) }));
+        const shot = await capture(page, info, name + '.png', raw).catch(() => ({ skip: 'capture-error' }));
         const screenshot = shot?.name;
         try {
           const metadata = { project: info.project.name, testId: info.testId, retry: info.retry,
