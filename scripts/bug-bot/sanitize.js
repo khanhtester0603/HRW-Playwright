@@ -1,7 +1,7 @@
 const { stripVTControlCharacters } = require('node:util');
 
 const REDACTED = '[redacted]';
-const sensitive = /password|passwd|passphrase|mật\s*khẩu|cookie|authorization|bearer\b|token|_hid|secret|api[-_ ]?key|session[-_ ]?id|\b(?:pwd|otp|cccd|cmnd|ssn|basic\s+\S{8,})\b|credit[-_ ]?card|full[-_ ]?name|họ\s*(?:và\s*)?tên|ngày sinh|địa chỉ|dateOfBirth|phoneNumber|\b(?:phone|mobile|address|dob|email)\s*["']*\s*[:=]|eyJ[\w-]+\.[\w-]+\.[\w-]+/iu;
+const sensitive = /password|passwd|passphrase|mật\s*khẩu|cookie|authorization|bearer\b|token|_hid|secret|api[-_ ]?key|session[-_ ]?id|\b(?:pwd|otp|cccd|cmnd|ssn|basic\s+\S{8,})\b|credit[-_ ]?card|full[-_ ]?name|họ\s*(?:và\s*)?tên|ngày sinh|địa chỉ|dateOfBirth|số điện thoại|phoneNumber|\b(?:phone|mobile|address|dob|email)\s*["']*\s*[:=]|eyJ[\w-]+\.[\w-]+\.[\w-]+/iu;
 const phone = /(?<![\w-])(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\w)/;
 const email = /[^\s@]+@[^\s@]+/;
 const privatePath = /(?:^|\/)(?:auth|reset|recover|verify|invite|confirm|magic[-_]?link|oauth|callback|activation|login|sign[-_]?in)(?:[\/._-]|$)/i;
@@ -12,7 +12,7 @@ function safeUrl(raw) {
     if (!['http:', 'https:'].includes(url.protocol)) return '';
     const path = decodeURIComponent(url.pathname);
     if (sensitive.test(path) || privatePath.test(path) || email.test(path) ||
-        phone.test(path) || /[%?#\\\x00-\x1f]|[A-Za-z0-9_-]{40,}/.test(path)) {
+        phone.test(path) || /\b\d{12,19}\b/.test(path) || /[%?#\\\x00-\x1f]|[A-Za-z0-9_-]{40,}/.test(path)) {
       return url.origin;
     }
     return url.origin + url.pathname;

@@ -34,3 +34,8 @@ test('sanitize masks personal fields and Playwright text input logs', () => {
   assert.doesNotMatch(JSON.stringify(clean), /SENTINEL/);
   assert.equal(clean.logs.length, 4);
 });
+
+test('sensitive numeric paths and phone labels', () => {
+  assert.equal(safeUrl('https://example.org/users/123456789012'), 'https://example.org');
+  assert.doesNotMatch(sanitize('Số điện thoại: +1 415 555 1234'), /415/);
+});
