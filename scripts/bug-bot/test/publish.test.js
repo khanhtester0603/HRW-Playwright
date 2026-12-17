@@ -143,3 +143,9 @@ test('description places severity before Data test', () => {
   assert.match(out, /### Mức độ nghiêm trọng\n\nMajor\n\n### Data test/);
   assert.equal(withSeverity(md, undefined), md);
 });
+
+test('plainTitle decodes report entities and drops repeated key', () => {
+  const { plainTitle } = require('../publish');
+  assert.equal(plainTitle('DEPL-H11', 'DEPL-H11 &#91;API&#93; Người không phải người duyệt'), '[API] Người không phải người duyệt');
+  assert.equal(plainTitle('AITEST-B01', 'Nút lưu &#60;b&#62;'), 'Nút lưu <b>');
+});

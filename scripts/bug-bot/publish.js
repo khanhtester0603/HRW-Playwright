@@ -82,6 +82,12 @@ async function addImages(api, id, content, images) {
 }
 
 // The Task description follows the QC template: severity sits right before Data test.
+// Report escapes Markdown characters as numeric entities; Task names are plain text. Drop a repeated case key.
+function plainTitle(key, title) {
+  const text = String(title).replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+  return text.startsWith(key + ' ') ? text.slice(key.length + 1) : text;
+}
+
 function withSeverity(content, severity) {
   if (!severity || typeof content !== 'string') return content
   const section = '### Mức độ nghiêm trọng\n\n' + severity
@@ -100,7 +106,7 @@ async function publishOne(api, item, store) {
       duplicates.some(t => !matches.some(m => m.id === t.id))) throw Error('Plan changed')
 
   const expected = {parentId:dest.qcId, projectId:dest.projectId, assignToId:dest.assigneeId,
-    name:'[BUG] ' + key + ' – ' + title + (action === 'recur' ? ' (tái phát)' : ''), content, priority}
+    name:'[BUG] ' + key + ' – ' + plainTitle(key, title) + (action === 'recur' ? ' (tái phát)' : ''), content, priority}
   const images = [...item.images].sort((a,b) => a.stepIndex - b.stepIndex)
   async function save(entry) {
     const saved = {...entry, updatedAt:Date.now()}
@@ -129,4 +135,4 @@ async function publishOne(api, item, store) {
   return save(await verify(api, created, store, step))
 }
 
-module.exports = { publishOne, reconcile, withSeverity }
+module.exports = { publishOne, reconcile, withSeverity, plainTitle }
