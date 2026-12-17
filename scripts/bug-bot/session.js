@@ -26,7 +26,8 @@ function parseParent(url) {
 
 function config(target, options) {
   const {site, origin} = parseParent(target.url);
-  const prefix = site.toUpperCase() + '_BOT_';
+  if (options.previewDefault) check(site === 'zuizui', 'Chỉ xem trước trên staging.');
+  const prefix = site.toUpperCase() + (options.previewDefault ? '_' : '_BOT_');
   let local = {};
   if (!options.expected) {
     try {
@@ -37,7 +38,7 @@ function config(target, options) {
   }
   const value = key => process.env[prefix + key] || local[prefix + key];
   const expected = options.expected || {userId:value('USER_ID'), orgId:value('ORG_ID')};
-  check(expected.userId && expected.orgId, 'Thiếu BOT_USER_ID hoặc BOT_ORG_ID.');
+  check(expected.userId && expected.orgId, 'Thiếu ' + prefix + 'USER_ID hoặc ' + prefix + 'ORG_ID.');
   const dir = options.cacheDir || path.join(os.tmpdir(), 'hrw-bot-' + process.getuid());
   try { fs.mkdirSync(dir, {mode:0o700}); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
@@ -71,13 +72,13 @@ async function openSession(target, options = {}) {
   const {bindOperations = taskOperations} = options;
   const {file, site, origin, expected, orgCode} = config(target, options);
   const production = site === 'haraworks';
-  const account = options.account || accountForSite(site, 'bot');
+  const account = options.account || accountForSite(site, options.previewDefault ? 'default' : 'bot');
   check(!production || (orgCode === 'DEMO' && account.org === 'DEMO'), 'Production chỉ cho phép DEMO.');
   const launch = options.launch || (args => require('@playwright/test').chromium.launch(args));
   const login = options.login || (production
     ? page => require('../../environments/production/pages/login-page').loginToHaraworks(page, 'bot', {headedBot:true})
     : require('../../environments/staging/pages/login-page').login);
-  let storageState = readCache(file);
+  let storageState = options.previewDefault ? undefined : readCache(file);
   for (;;) {
     const browser = await launch({headless:!production});
     const close = () => browser.close();
@@ -100,6 +101,10 @@ async function openSession(target, options = {}) {
         continue;
       }
       verifyIdentity(identity, expected);
+      if (options.previewDefault) {
+        const {identity,readTask,listChildren,listMembers,taskVisible,priorityMap} = api;
+        return {api:{identity,readTask,listChildren,listMembers,taskVisible,priorityMap},page,origin,expected,close};
+      }
       const tmp = file + '.' + randomUUID();
       try {
         fs.writeFileSync(tmp, JSON.stringify(await context.storageState()), {flag:'wx',mode:0o600});

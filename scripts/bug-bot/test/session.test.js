@@ -100,3 +100,20 @@ test('Task list filters never constrain verification or subtask queries', async 
   assert.throws(() => parseParent(url + '?redirect=elsewhere'));
   assert.equal((await verifyTarget({...session,page:{...page,url:()=>url+suffix}},target)).qcId,'QC');
 });
+
+test('default staging preview has no write methods or cached session', async t => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(),'preview-account-'));
+  t.after(() => fs.rmSync(cacheDir,{recursive:true,force:true}));
+  const options = {
+    previewDefault:true, expected, cacheDir, account:{username:'test',password:'fake'},
+    login:async()=>{}, launch:async()=>({newContext:async()=>({newPage:async()=>page}), close:async()=>{}}),
+    bindOperations:()=>({...api,createTask:assert.fail,deleteTask:assert.fail})
+  };
+  const preview = await openSession(target,options);
+  assert.equal(preview.api.createTask,undefined);
+  assert.equal(preview.api.deleteTask,undefined);
+  assert.equal((await verifyTarget(preview,target)).qcId,'QC');
+  await preview.close();
+  assert.deepEqual(fs.readdirSync(cacheDir),[]);
+  await assert.rejects(openSession(parseParent('https://tasks.haraworks.vn/task/me/f'),options),/staging/);
+});

@@ -13,13 +13,19 @@ test('Chromium offline → Playwright JSON → report → QC selection', async t
   t.after(() => fs.rm(dir,{recursive:true,force:true}));
   const config = path.join(dir,'playwright.config.js');
   await fs.writeFile(config, `module.exports = {
-    projects:[{name:'staging'}], outputDir:__dirname+'/artifacts',
+    retries:1, projects:[{name:'staging'}], outputDir:__dirname+'/artifacts',
     reporter:[['json',{outputFile:__dirname+'/results.json'}]]
   }`);
   const fixture = JSON.stringify(require.resolve('../../../fixtures/platform-test'));
   await fs.writeFile(path.join(dir,'local.spec.js'), `
     const {test,stepWithShot} = require(${fixture});
-    test('Offline probe', {annotation:[{type:'severity',description:'High'}]}, async ({page}) => {
+    test('Offline probe', {annotation:[{type:'severity',description:'High'}]}, async ({page,browser},info) => {
+      const sender = await browser.newPage();
+      await sender.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<button>Compose</button>'}));
+      await sender.goto('https://example.test/send');
+      await stepWithShot(sender,'Send',async()=>{}, {role:'sender'});
+      await sender.close();
+      if (!info.retry) throw Error('first attempt');
       await page.route('**/*', r => r.fulfill({contentType:'text/html',body:'<button>Review</button>'}));
       await page.goto('https://example.test/task?_hid=PRIVATE');
       await stepWithShot(page,'Check',async()=>{throw Error('intentional failure')},{role:'receiver'});
@@ -29,14 +35,17 @@ test('Chromium offline → Playwright JSON → report → QC selection', async t
     cwd:dir,env:{...process.env,HRW_STEP_SHOTS:'1',HRW_KEEP_BROWSER:'0'}
   }), {code:1});
   const [result] = await readRun(dir);
-  assert.equal(result.bugs[0].steps[0].role,'receiver');
+  assert.deepEqual(result.bugs[0].steps.map(s=>[s.role,s.url]),[
+    ['sender','https://example.test/send'],['receiver','https://example.test/task']
+  ]);
   const file = await writeReport(result,path.join(dir,'reports'));
   const text = await fs.readFile(file,'utf8');
   assert.doesNotMatch(text,/PRIVATE|_hid/);
   assert.match(text,/intentional failure/);
   await fs.writeFile(file,text.replace('[ ]','[x]'));
   const [selected] = await readSelection(file);
-  assert.equal(selected.images.length,1);
+  assert.equal(selected.images.length,2);
+  assert.equal(selected.evidence.status,'complete');
   assert.equal((await fs.readFile(selected.images[0].path)).subarray(1,4).toString(),'PNG');
 });
 

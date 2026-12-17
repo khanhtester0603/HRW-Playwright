@@ -66,8 +66,11 @@ async function main(argv, deps = {}) {
   const string = {type:'string'}
   const flag = {type:'boolean'}
   const {values:args,tokens} = parseArgs({args:argv,tokens:true,
-    options:{parent:string,report:string,plan:string,yes:flag,logout:flag}})
+    options:{parent:string,report:string,plan:string,yes:flag,logout:flag,'staging-default':flag}})
   const target = parseParent(args.parent)
+  const previewDefault = args['staging-default'] === true
+  if (previewDefault && (target.site !== 'zuizui' || args.yes || args.plan !== undefined || args.logout))
+    throw new Error('Tài khoản mặc định chỉ dùng để xem trước trên staging.')
   if (tokens.length !== Object.keys(args).length ||
       (args.logout ? tokens.length !== 2 : !args.report || !!args.yes !== (args.plan !== undefined)))
     throw new Error('Tham số không hợp lệ.')
@@ -77,19 +80,13 @@ async function main(argv, deps = {}) {
     return
   }
   if (args.yes) return require('./execute').execute(args)
-  const session = await (deps.openSession || openSession)(target)
+  const session = await (deps.openSession || openSession)(target,{previewDefault})
   try {
     const {plan} = await prepare(args,session,target,deps)
     // Names come from the [DEV]/[QC] tasks themselves; member lists carry IDs only.
     const roles = await Promise.all([plan.dest.devId, plan.dest.qcId].map(id =>
       (async () => session.api.readTask(id))().catch(() => null)))
     const name = id => roles.find(t => t?.assignToId === id)?.assignToName || '—'
-    const file = path.join(path.dirname(args.report),'plan.json')
-    const temp = file+'.'+randomUUID()
-    try {
-      await fs.writeFile(temp,JSON.stringify(plan,null,2),{flag:'wx',mode:0o600})
-      await fs.rename(temp,file)
-    } finally { await fs.rm(temp,{force:true}) }
     console.table([{test:plan.project,parent:target.url,...plan.dest,
       assignee:name(plan.dest.assigneeId),approver:name(plan.dest.approverId)}])
     console.table(plan.items.map(({key,title,severity,images,evidence,action,matches}) => ({
@@ -97,6 +94,16 @@ async function main(argv, deps = {}) {
       reason:({block:'Cần đối soát',skip:'Đã ghi hoặc đang mở',recur:'Đã đóng'})[action] || '',
       links:matches.map(m => target.origin+'/task/me/'+m.id).join(' ')
     })))
+    if (previewDefault) {
+      console.log('Chỉ xem trước bằng tài khoản mặc định. Không cấp mã ghi Task.')
+      return
+    }
+    const file = path.join(path.dirname(args.report),'plan.json')
+    const temp = file+'.'+randomUUID()
+    try {
+      await fs.writeFile(temp,JSON.stringify(plan,null,2),{flag:'wx',mode:0o600})
+      await fs.rename(temp,file)
+    } finally { await fs.rm(temp,{force:true}) }
     console.log('SHA-256',digest(plan))
     return plan
   } finally { await session.close() }

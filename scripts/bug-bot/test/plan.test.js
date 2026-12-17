@@ -69,3 +69,25 @@ test('dry run reads every page, saves no bytes and never mutates', async t => {
   await assert.rejects(main(args,deps))
   assert.equal(writes,0)
 })
+
+test('default account is staging preview only, never a reusable write plan', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(),'preview-'))
+  t.after(()=>fs.rm(dir,{recursive:true}))
+  const report = path.join(dir,'report.md')
+  await fs.writeFile(report,'sample')
+  await fs.writeFile(path.join(dir,'manifest.json'),'{"project":"staging"}')
+  const args = ['--report',report,'--parent','https://tasks.zuizui.io/task/me/sample','--staging-default']
+  const deps = {
+    openSession:async (_,options)=>{
+      assert.equal(options.previewDefault,true)
+      return {api:{priorityMap:{High:2},listChildren:()=>[]},close:async()=>{}}
+    },
+    verifyTarget:async()=>({qcId:'qc'}),
+    readSelection:async()=>[{key:'K',severity:'High',runId:'run',images:[]}],
+    loadHistory:async()=>[]
+  }
+  await main(args,deps)
+  await assert.rejects(fs.access(path.join(dir,'plan.json')))
+  await assert.rejects(main([...args,'--yes','--plan','abc'],deps))
+  await assert.rejects(main(args.map(s=>s.replace('zuizui.io','haraworks.vn')),deps))
+})
