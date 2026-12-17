@@ -1,0 +1,112 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { publishOne, reconcile } = require('../publish')
+
+const dest = { origin: 'https://tasks.zuizui.io', orgId:'org', botId:'bot',
+  projectId:'p', qcId:'qc', assigneeId:'dev', approverId:'lead' }
+const item = { dest, key:'E1', runId:'run', title:'Bug', content:'Steps',
+  priority:2, images:[], action:'create', matches:[] }
+const image = { stepIndex:3, bytes:Buffer.from('abc') }
+const uploaded = { stepIndex:3, sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' }
+
+function setup() {
+  const saves = []
+  const store = { save(entry) { saves.push(JSON.parse(JSON.stringify(entry))) } }
+  const task = { id:'new', approverId:null, deleted:false, creatorId:'bot', images:[] }
+  const api = {
+    createCalls:0,
+    listChildren: () => [],
+    createTask(fields, operationId) {
+      api.createCalls++
+      Object.assign(task, fields, {operationId})
+      return {id:task.id}
+    },
+    setApproverUserOfTask(id, approverId) { task.approverId = approverId },
+    readTask: () => task,
+    upload: () => ({id:'file'}),
+    updateContent(id, content, images) {
+      if (images[0].id === 'file') task.images.push(uploaded)
+    }
+  }
+  return { saves, store, task, api }
+}
+
+test('persist before writes, verify inline images and recover saved ID without creating again', async () => {
+  const { saves, store, task, api } = setup()
+  const result = await publishOne(api, {...item, images:[image]}, store)
+  assert.deepEqual(saves.map(e => e.status), ['creating','created','logged'])
+  assert.ok(saves[0].operationId)
+  assert.equal(saves[0].operationId, task.operationId)
+  assert.equal(task.name, '[BUG] E1 – Bug')
+  assert.equal(task.parentId, 'qc')
+  assert.equal(task.assignToId, 'dev')
+  assert.equal(task.approverId, 'lead')
+  assert.equal(result.link, dest.origin + '/task/me/new')
+  assert.equal((await reconcile(api, saves[1])).status, 'logged')
+  assert.equal(api.createCalls, 1)
+})
+
+test('timeout and restart remain unknown until a unique new task appears', async () => {
+  const { saves, store, task, api } = setup()
+  const create = api.createTask
+  api.createTask = (...args) => { create(...args); throw Error('timeout') }
+  assert.equal((await publishOne(api,item,store)).status, 'unknown')
+  assert.equal((await reconcile(api,saves[0])).status, 'unknown')
+  api.listChildren = () => [task]
+  assert.equal((await reconcile(api,saves[0])).status, 'needs_review')
+  task.creatorId = 'other'
+  assert.equal((await reconcile(api,saves[0])).status, 'unknown')
+  assert.equal(api.createCalls, 1)
+})
+
+test('GraphQL errors with partial data cannot confirm creation', async () => {
+  const {store,api} = setup()
+  api.createTask = () => ({id:'bad', errors:[{}]})
+  assert.equal((await publishOne(api,item,store)).status, 'unknown')
+})
+
+test('approver retry requires readback, attachment fallback numbers steps', async () => {
+  const {store,api,task} = setup()
+  const events = []
+  api.readTask = () => { events.push('read'); return task }
+  api.setApproverUserOfTask = () => {
+    events.push('set')
+    if (events.length === 1) throw Error()
+    task.approverId = 'lead'
+  }
+  api.upload = () => { throw Error() }
+  api.attach = (id, bytes, name) => { if (name.includes('3')) task.images.push(uploaded) }
+  assert.equal((await publishOne(api,{...item,images:[image]},store)).status,'logged')
+  assert.deepEqual(events,['set','read','set','read'])
+})
+
+for (const failure of ['parent','missing image','both methods']) {
+  test('retain task for review on ' + failure, async () => {
+    const {store,api,task} = setup()
+    if (failure === 'parent') api.readTask = () => ({...task,parentId:'other'})
+    else api.updateContent = () => {}
+    if (failure === 'both methods') {
+      api.upload = api.attach = () => { throw Error('secret') }
+    }
+    const result = await publishOne(api,{...item,images:[image]},store)
+    assert.equal(result.status,'needs_review')
+    assert.equal(result.taskId,'new')
+    assert.ok(result.step)
+    assert.deepEqual(result.missingImages,failure === 'parent' ? [] : [3])
+    assert.doesNotMatch(JSON.stringify(result),/secret/)
+  })
+}
+
+test('recurrence excludes preexisting IDs and rejects stale approval', async () => {
+  const {store,api,saves,task} = setup()
+  const old = {id:'old', name:'[BUG] E1 – Bug (tái phát)', closed:true, deleted:false}
+  api.listChildren = () => [old]
+  await assert.rejects(publishOne(api,item,store), /Plan changed/)
+  assert.equal(api.createCalls,0)
+  await publishOne(api,{...item,action:'recur',matches:[old]},store)
+  assert.equal(task.name,old.name)
+  api.listChildren = () => [{...task,id:'old'},task]
+  assert.equal((await reconcile(api,saves[0])).taskId,'new')
+  api.listChildren = () => [{...task,id:'other'},task]
+  assert.equal((await reconcile(api,saves[0])).status,'unknown')
+})
