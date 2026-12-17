@@ -1,0 +1,111 @@
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { sanitize, safeUrl } = require('./sanitize');
+
+const repo = path.resolve(__dirname, '../..');
+const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const missing = '<!-- QC điền -->';
+const failed = status => ['failed', 'timedOut'].includes(status);
+
+function bugKey(specPath, fullTitle, code = '') {
+  if (/[\r\n]/.test(code)) throw new Error('Mã case không hợp lệ');
+  const key = code.trim().toUpperCase();
+  if (key && !/^[A-Z0-9][A-Z0-9._-]*$/.test(key)) throw new Error('Mã case không hợp lệ');
+  const relative = path.relative(repo, path.resolve(repo, specPath.replaceAll('\\', '/')));
+  return key || 'AUTO-' + hash([relative.split(path.sep).join('/'), fullTitle]);
+}
+
+function* cases(suite, parents = []) {
+  for (const spec of suite.specs || []) {
+    for (const test of spec.tests) yield { spec, test, fullTitle: [...parents, spec.title] };
+  }
+  for (const child of suite.suites || []) yield* cases(child, [...parents, child.title]);
+}
+
+async function attachmentPath(root, file) {
+  if (!file) return;
+  const real = await fs.realpath(path.resolve(root, file)).catch(() => null);
+  if (real?.startsWith(root + path.sep) && (await fs.stat(real)).isFile()) return real;
+}
+
+async function evidence(root, result, project, testId) {
+  const attachments = result.attachments || [];
+  const metadata = [];
+  for (const a of attachments) {
+    if (!/^step-\d+\.json$/.test(a.name)) continue;
+    let m;
+    try {
+      const bytes = a.body ? Buffer.from(a.body, 'base64') : await fs.readFile(await attachmentPath(root, a.path));
+      m = JSON.parse(bytes.toString());
+    } catch { continue; }
+    if (m?.project === project && m.testId === testId && m.retry === (result.retry ?? 0)
+        && Number.isInteger(m.stepIndex) && a.name === `step-${m.stepIndex}.json`) metadata.push(m);
+  }
+  const steps = [];
+  const images = [];
+  for (const step of result.steps || []) {
+    const stepTitle = sanitize(step.title);
+    const index = metadata.findIndex(m => m.stepTitle === stepTitle);
+    const m = index < 0 ? null : metadata.splice(index, 1)[0];
+    const stepIndex = steps.length + 1;
+    steps.push({ stepIndex, stepTitle, role: sanitize(m?.role || ''), url: safeUrl(m?.url || '') });
+    if (!m || m.screenshot !== `step-${m.stepIndex}.png`) continue;
+    const image = attachments.find(a => a.name === m.screenshot && a.contentType === 'image/png');
+    const file = await attachmentPath(root, image?.path);
+    if (file) images.push({ stepIndex, path: file });
+  }
+  return { steps, images };
+}
+
+async function readRun(dir, env) {
+  const root = await fs.realpath(dir);
+  const report = JSON.parse(await fs.readFile(path.join(root, 'results.json'), 'utf8'));
+  const startTime = report.stats?.startTime;
+  const sourceId = hash(root);
+  const runs = new Map();
+  for (const suite of report.suites) {
+    for (const { test, spec, fullTitle } of cases(suite)) {
+      const project = test.projectName;
+      if (env && project !== env) continue;
+      if (!/^[\w-]+$/.test(project)) throw new Error('Project không hợp lệ');
+      if (!runs.has(project)) runs.set(project, {
+        project, startTime, sourceId, runId: project + '-' + hash([startTime, sourceId, project]).slice(0, 24),
+        stats: { passed: 0, failed: 0, skipped: 0, interrupted: 0, flaky: 0 }, bugs: [], flaky: [],
+      });
+      const run = runs.get(project);
+      const result = test.results.at(-1);
+      const title = sanitize(spec.title);
+      if (!result || ['skipped', 'interrupted'].includes(result.status)) {
+        run.stats[result?.status || 'skipped']++;
+      } else if (test.expectedStatus === 'failed') {
+        run.stats[result.status === 'failed' ? 'passed' : 'failed']++;
+      } else if (result.status === 'passed') {
+        if (test.results.some(r => failed(r.status))) {
+          run.flaky.push(title);
+          run.stats.flaky++;
+        } else run.stats.passed++;
+      } else if (failed(result.status)) {
+        run.stats.failed++;
+        const annotations = Object.fromEntries([...(test.annotations || []), ...(result.annotations || [])]
+          .map(a => [a.type, a.description]));
+        const file = path.resolve(report.config?.rootDir || repo, spec.file);
+        const key = bugKey(file, fullTitle, annotations.case);
+        const { steps, images } = await evidence(root, result, project, spec.id);
+        const error = sanitize(result.error?.message || result.errors?.[0]?.message || '').slice(0, 1200) || missing;
+        const url = steps.at(-1)?.url || missing;
+        const expected = sanitize(annotations.expected || '') || missing;
+        const data = sanitize(annotations.data || '') || missing;
+        const list = steps.map(s => `${s.stepIndex}. ${s.stepTitle}`).join('\n') || missing;
+        const content = ['### Mô tả lỗi', title + '\n' + error, '### URL', url,
+          '### Các bước tái hiện lỗi', list, '### Kết quả mong đợi', expected,
+          '### Kết quả thực tế', error, '### Data test', data].join('\n\n');
+        run.bugs.push({ key, testId: spec.id, title, severity: sanitize(annotations.severity || '') || missing,
+          content, expected, data, error, url, steps, images });
+      }
+    }
+  }
+  return [...runs.values()];
+}
+
+module.exports = { readRun, bugKey };

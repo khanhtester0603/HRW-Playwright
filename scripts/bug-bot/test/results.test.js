@@ -1,0 +1,61 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const { createHash } = require('node:crypto');
+const { readRun, bugKey } = require('../results');
+
+function spec(id, ...statuses) {
+  return { id, title: 'Test ' + id, file: 'demo.spec.js', tests: [{
+    projectName: 'staging', expectedStatus: 'passed',
+    annotations: [{ type: 'case', description: id }],
+    results: statuses.map((status, retry) => ({ status, retry })),
+  }] };
+}
+
+for (const output of ['.', 'artifacts']) {
+  test('results / Đọc kết quả và định danh case / ' + output, async t => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'results-'));
+    t.after(() => fs.rm(dir, { recursive: true }));
+    const artifacts = path.join(dir, output);
+    await fs.mkdir(artifacts, { recursive: true });
+    const image = path.join(artifacts, 'capture.png');
+    await fs.writeFile(image, 'fixture');
+    const first = spec('E1', 'failed', 'failed');
+    const metadata = { project: 'staging', testId: 'E1', retry: 1, stepIndex: 1,
+      stepTitle: 'Open', role: 'receiver', screenshot: 'step-1.png', url: 'https://example.org/demo' };
+    const attach = overrides => ({ name: 'step-1.json', contentType: 'application/json',
+      body: Buffer.from(JSON.stringify({ ...metadata, ...overrides })).toString('base64') });
+    Object.assign(first.tests[0].results[1], {
+      steps: [{ title: 'Open' }],
+      attachments: [attach({}), attach({ retry: 0, role: 'wrong' }), attach({ testId: 'other', role: 'wrong' }),
+        { name: 'step-1.png', path: image, contentType: 'image/png' }, { name: 'screenshot', path: image }],
+    });
+    const expected = spec('known', 'failed');
+    expected.tests[0].expectedStatus = 'failed';
+    const prod = spec('other', 'passed');
+    prod.tests[0].projectName = 'production';
+    const specs = [first, spec('E10', 'timedOut'), spec('retry', 'failed', 'passed'),
+      spec('stop', 'interrupted'), spec('skip', 'skipped'), expected, prod];
+    const report = { stats: { startTime: '2026-12-17T00:00:00Z' },
+      suites: [{ title: 'demo.spec.js', suites: [{ title: 'Group', specs }] }] };
+    await fs.writeFile(path.join(dir, 'results.json'), JSON.stringify(report));
+    const [run, second] = await readRun(dir);
+    assert.deepEqual(run.bugs.map(b => b.key), ['E1', 'E10']);
+    assert.equal(run.flaky.length, 1);
+    assert.equal(run.bugs[0].steps[0].role, 'receiver');
+    assert.equal(run.bugs[0].images.length, 1);
+    assert.notEqual(run.runId, second.runId);
+    assert.deepEqual(await readRun(dir, 'production'), [second]);
+    run.bugs[0].title = 'QC edit';
+    assert.equal(run.bugs[0].key, 'E1');
+  });
+}
+
+test('results / stable key', () => {
+  const title = ['Group', 'Test'];
+  const hash = createHash('sha256').update(JSON.stringify(['tests/demo.spec.js', title])).digest('hex');
+  assert.equal(bugKey('tests\\demo.spec.js', title), 'AUTO-' + hash);
+  assert.throws(() => bugKey('file', title, 'E1\nE2'));
+});
