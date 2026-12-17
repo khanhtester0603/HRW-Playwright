@@ -356,3 +356,46 @@ không bao giờ chạy nếu không chọn rõ `--project=production` (các l�
 `test:tnb`, `test:tnb:menu` đã chọn sẵn). Platform truyền `--project` theo môi trường
 của Test Script trước khi áp dụng tag. Project `production` tắt trace nhưng vẫn lưu ảnh
 chụp khi fail.
+
+## BOT ghi lỗi từ Playwright
+
+Có thể tạo báo cáo cục bộ. API Task thật đang bị vô hiệu hoá cho đến khi xác minh hợp đồng API. Các lệnh cần phiên Task bên dưới chỉ dùng sau khi hoàn tất xác minh.
+
+Tạo báo cáo từ một trong hai nguồn sau. Với Platform, đặt `PLATFORM_RUN` trỏ tới thư mục chứa `results.json` và `artifacts/`.
+
+```sh
+npm run bug:report -- --run test-results --env staging
+npm run bug:report -- --run "$PLATFORM_RUN" --env staging
+```
+
+Đặt `REPORT` bằng đường dẫn `.bug-reports/<runId>/report.md` lệnh in ra và `PARENT` bằng URL task function có đúng một [QC] và một [DEV]. Kiểm tra nội dung, ảnh và thông tin nhạy cảm, điền mức độ, đánh dấu `[x]` cho từng lỗi cần ghi. Giữ nguyên mã lỗi và bug-key.
+
+Cấu hình riêng trong `.env.zuizui.local` cho staging. Thay các giá trị mẫu và giữ file ngoài Git.
+
+```dotenv
+ZUIZUI_BOT_USERNAME=<username>
+ZUIZUI_BOT_PASSWORD=<password>
+ZUIZUI_BOT_COMPANY=<company>
+ZUIZUI_BOT_USER_ID=<user-id>
+ZUIZUI_BOT_ORG_ID=<org-id>
+```
+
+Production chỉ dùng tổ chức DEMO sau khi kiểm thử staging đạt yêu cầu. Dùng `.env.haraworks.local`, đổi tiền tố thành `HARAWORKS_BOT_` và thay COMPANY bằng ORG_CODE=DEMO.
+
+```sh
+npm run bug:log -- --report "$REPORT" --parent "$PARENT"
+# QC đối chiếu đích, người nhận, người duyệt và từng lỗi trước khi đặt CODE bằng mã vừa duyệt
+npm run bug:log -- --report "$REPORT" --parent "$PARENT" --yes --plan "$CODE"
+npm run bug:log -- --parent "$PARENT" --logout
+```
+
+Mã duyệt dùng một lần trong 30 phút. Khi nội dung thay đổi, lập và duyệt lại kế hoạch. Logout xoá phiên lưu cục bộ của BOT cho đích tương ứng.
+
+Nếu gặp `unknown`, dừng ghi và đối chiếu các task con [QC] theo bug-key, tác giả, thời gian và ID với `state.json` của lượt chạy. Nhờ QC xác minh trên UI trước khi xác nhận task đã tạo hoặc chắc chắn chưa tạo. Không xoá lịch sử để thử lại. Nếu state mất hoặc hỏng, giữ bản hiện tại để điều tra, phục hồi bản sao đã kiểm chứng đúng run và đích, rồi đối chiếu lại với Task. Nếu chưa xác minh được, tiếp tục chặn ghi. Khi còn lock, kiểm tra máy và tiến trình giữ lock. Chỉ gỡ đúng lock bị bỏ lại sau khi xác nhận tiến trình đã dừng và đã đối soát các thao tác dang dở.
+
+Chỉ dọn dữ liệu thử staging. Xem danh sách ID trước, đối chiếu trên UI rồi xác nhận riêng. BOT kiểm tra lại ID theo run, tác giả, project, [QC] và tiền tố tên lỗi. Giữ lại state sau khi dọn.
+
+```sh
+npm run bug:cleanup -- --report "$REPORT" --parent "$PARENT"
+npm run bug:cleanup -- --report "$REPORT" --parent "$PARENT" --yes
+```
