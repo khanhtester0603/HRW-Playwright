@@ -69,15 +69,17 @@ Lần thử này xác nhận đường ghi qua API và file đính kèm. Cần k
 
 ### B. Tích hợp API thật vào CLI
 
-- [ ] B01 — Hoàn thiện bộ kết nối GraphQL và upload trong `scripts/bug-bot/` dựa trên các thao tác đã kiểm chứng.
+- [x] B01 — Hoàn thiện bộ kết nối GraphQL và upload trong `scripts/bug-bot/` dựa trên các thao tác đã kiểm chứng.
 - [ ] B02 — Cấu hình tài khoản BOT riêng ngoài Git. Kiểm tra user ID, org ID, membership và quyền đọc task trên UI.
-- [ ] B03 — Nối `bug:log` với truy vấn đọc. Chạy thử phải hiển thị cả môi trường test và đích ghi, không gọi mutation.
-- [ ] B04 — Nối tạo task, gán duyệt, upload ảnh và file dự phòng. Chỉ ghi khi có `--yes --plan` đúng mã đã duyệt.
-- [ ] B05 — Kiểm tra trùng theo key chính xác, bỏ qua task mở và đề xuất tái phát khi tất cả bản trùng đã đóng ở lần chạy trước.
-- [ ] B06 — Đọc lại các trường, lưu state trước khi cập nhật Markdown. Giữ khoá theo đích và thư mục run.
+- [x] B03 — Nối `bug:log` với truy vấn đọc. Chạy thử phải hiển thị cả môi trường test và đích ghi, không gọi mutation.
+- [x] B04 — Nối tạo task, gán duyệt, upload ảnh và file dự phòng. Chỉ ghi khi có `--yes --plan` đúng mã đã duyệt.
+- [x] B05 — Kiểm tra trùng theo key chính xác, bỏ qua task mở và đề xuất tái phát khi tất cả bản trùng đã đóng ở lần chạy trước.
+- [x] B06 — Đọc lại các trường, lưu state trước khi cập nhật Markdown. Giữ khoá theo đích và thư mục run.
 - [ ] B07 — Đối soát trường hợp timeout hoặc crash. Chặn tạo lại nếu chưa rõ kết quả, dừng khi mất quyền.
 
 **Điều kiện hoàn thành** — CLI có thể thực thi trên staging với đích, danh sách bug, nội dung và ảnh trùng kế hoạch QC đã duyệt.
+
+**Kết quả 17/12/2026:** `bug:log` chạy thật trên staging bằng tài khoản `ZUIZUI` mặc định (B02 tạm, chưa có BOT riêng). Ghi 2 bug vào `[QC] test` của "Task cha": [AITEST-B01](https://tasks.zuizui.io/task/me/6b238ec2eb26056109ba7c06) (Major, 1 ảnh nội tuyến) và [AITEST-B02](https://tasks.zuizui.io/task/me/6b238ec8eb26056109ba7c09) (Minor). Đọc lại đúng parent, người thực hiện, người duyệt, nội dung, ảnh; report cập nhật `logged` kèm link; chạy lại cho `skip`. B07 (timeout/crash thật) mới kiểm bằng API giả.
 
 ### C. Hoàn thiện chất lượng báo cáo
 
