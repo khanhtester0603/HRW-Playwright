@@ -25,13 +25,13 @@ function sanitize(value) {
   if (Array.isArray(value)) return value.map(sanitize);
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, item]) =>
-      [sanitize(key), sensitive.test(key) ? REDACTED : sanitize(item)]));
+      [sanitize(key), sensitive.test(key + ":") ? REDACTED : sanitize(item)]));
   }
   if (typeof value !== 'string') return value;
 
   const text = stripVTControlCharacters(value).replace(/https?:\/\/[^\s<>"'`]+/gi, safeUrl);
   // Assertion diffs and call logs can put the value several lines after its label.
-  if (sensitive.test(text) || /\bfill\s*\(/i.test(text)) return REDACTED;
+  if (sensitive.test(text) || /\b(?:fill|pressSequentially|type|insertText)\s*\(|\b(?:typing|filling)\s+["\x27]/i.test(text)) return REDACTED;
   return text.replace(new RegExp(email, 'g'), REDACTED)
     .replace(new RegExp(phone, 'g'), REDACTED)
     .replace(/\b\d{12,19}\b/g, REDACTED);

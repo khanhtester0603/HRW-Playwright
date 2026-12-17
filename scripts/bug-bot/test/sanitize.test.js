@@ -26,3 +26,11 @@ test('sanitize removes secrets from assertions, QC text and nested fields', () =
   assert.equal(clean.image, null);
   assert.equal(data.password, 'SENTINEL');
 });
+
+test('sanitize masks personal fields and Playwright text input logs', () => {
+  const clean = sanitize({ address: 'SENTINEL', dob: 'SENTINEL',
+    logs: ['locator.pressSequentially("SENTINEL")', ' - typing "SENTINEL"',
+      'keyboard.type("SENTINEL")', 'keyboard.insertText("SENTINEL")'] });
+  assert.doesNotMatch(JSON.stringify(clean), /SENTINEL/);
+  assert.equal(clean.logs.length, 4);
+});
