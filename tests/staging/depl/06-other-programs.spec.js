@@ -3,6 +3,7 @@ const { API, ROLES, STORE, FILES, programName, TYPE_BUY1GET1 } = require('../../
 const { TASKS, vnDay } = require('../../../fixtures/depl/depl-api');
 const { createDraft, submitDraft, createPublished, approveRound, publish } = require('../../../fixtures/depl/depl-flow');
 const ui = require('../../../fixtures/depl/depl-ui');
+const { stepWithShot } = require('../../../fixtures/platform-test');
 
 // DEPL nhóm 6 – chương trình riêng ngoài P-STD: E02/E14 (P-SELF tạo bằng UI), E15 (P-2SAME), E16 → E13 → H05/H06 (P-STD thứ 2),
 // H12/F14/M01 (P-PAST), H13/J01 (P-ENDED cách A), J06 (P-LONG).
@@ -69,23 +70,38 @@ test('DEPL-E15 Cùng người ở 2 vòng', async ({ as, verdict }) => {
 test('DEPL-E16 [API] Duyệt sai lượt hoặc không phải người duyệt', async ({ as, verdict }) => {
   const api = await as.api('admin');
   const admin = await as('admin');
-  const d = await createDraft(api, 'P-STD', 'STD2', 'std2');
-  const s = await submitDraft(admin.context().request, d.id);
-  expect(s.status).toBe(200);
-  state.addProgram({ id: d.id, status: 'Chờ duyệt' });
-  const prog = await api.program(d.id);
-  const round1 = prog.approveRounds[0].id;
+  let d, round1;
+  await stepWithShot(admin, 'ADMIN tạo chương trình P-STD 2 vòng duyệt (vòng 1 DUYET1, vòng 2 ADMIN) và gửi duyệt', async () => {
+    d = await createDraft(api, 'P-STD', 'STD2', 'std2');
+    const s = await submitDraft(admin.context().request, d.id);
+    expect(s.status).toBe(200);
+    state.addProgram({ id: d.id, status: 'Chờ duyệt' });
+    round1 = (await api.program(d.id)).approveRounds[0].id;
+    await ui.openProgram(admin, d.id);
+  }, { role: 'ADMIN' });
   const ngoai = await as('ngoai');
   const duyet1 = await as('duyet1');
+  await stepWithShot(duyet1, 'DUYET1 mở chương trình: giao diện chỉ có nút Duyệt, không có Ban hành', async () => {
+    await ui.openProgram(duyet1, d.id);
+  }, { role: 'DUYET1' });
+  // Đối chứng: NGOAI (không phải người duyệt) gọi checklist/approve.
   const r1 = await approveRound(ngoai.context().request, d.id, round1);
-  const r2 = await publish(duyet1.context().request, d.id);
-  const after = await api.program(d.id);
+  let r2;
+  await stepWithShot(duyet1, 'Từ phiên DUYET1 gửi POST /call/ta_api/deployment/checklist/changestatus?status=3, rồi mở lại chương trình', async () => {
+    r2 = await publish(duyet1.context().request, d.id);
+    await ui.openProgram(duyet1, d.id);
+  }, { role: 'DUYET1' });
+  let after;
+  await stepWithShot(admin, 'ADMIN mở lại chi tiết chương trình', async () => {
+    after = await api.program(d.id);
+    await ui.openProgram(admin, d.id);
+  }, { role: 'ADMIN' });
   verdict.note(`NGOAI approve → ${r1.status} ${JSON.stringify(r1.body).slice(0, 120)}; DUYET1 changestatus=3 → ${r2.status} ${JSON.stringify(r2.body).slice(0, 120)}; trạng thái sau: ${after.status}`);
   const r1ok = r1.status === 200 && !r1.body?.error;
   const r2ok = r2.status === 200 && !r2.body?.error;
   if (after.status !== 1) {
     state.set('std2Breach', true);
-    verdict.fail(`Trạng thái đổi thành ${after.status} sau request của người không có quyền (ứng viên bug); dừng chuỗi E13/H05/H06 và xoá chương trình`);
+    verdict.fail(`DUYET1 (người duyệt vòng 1) gửi changestatus?status=3 → ${r2.status} ${JSON.stringify(r2.body).slice(0, 120)}; chương trình chuyển trạng thái ${after.status} (3 = Đã ban hành), bỏ qua vòng 2 ADMIN. Đối chứng NGOAI approve → ${r1.status} ${JSON.stringify(r1.body).slice(0, 120)}.`);
     await api.remove(d.id);
     state.addProgram({ id: d.id, status: 'Đã xoá ngay (E16)', cleaned: true });
     return;

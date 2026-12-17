@@ -3,6 +3,7 @@ const { ROLES, FILES } = require('../../../fixtures/depl/depl-data');
 const { TASKS, item, vnDay, FILE } = require('../../../fixtures/depl/depl-api');
 const { createPublished } = require('../../../fixtures/depl/depl-flow');
 const ui = require('../../../fixtures/depl/depl-ui');
+const { stepWithShot } = require('../../../fixtures/platform-test');
 
 // DEPL nhóm 6b – làm lại H11 (người ngoài gửi request duyệt kết quả) và H04 (DUYET1 duyệt) trên chương trình riêng
 // "AITEST DEPL <RUN> APPROVE" (1 vòng ADMIN, CV5 cửa hàng + file, người duyệt tùy chỉnh DUYET1). Kiểm trạng thái sau từng bước.
@@ -34,21 +35,27 @@ test('DEPL-H11 [API] Người không phải người duyệt không duyệt đư
   const p = need(verdict, state.get('approve'), 'chương trình APPROVE');
   if (!state.get('approveReady')) verdict.skip('CV5 chưa nộp');
   const d = await as('duyet1');
+  const duyet1 = { role: 'DUYET1' };
   const pending = async () => { await ui.openApprovalList(d, 'Chờ duyệt'); return ui.approvalRow(d, TASKS.cv5, p.name).count(); };
-  expect(await pending(), 'CV5 đang chờ duyệt').toBe(1);
+  await stepWithShot(d, `DUYET1 mở Công việc cần duyệt → Chờ duyệt: ${TASKS.cv5} của DP-AITEST-1 đang chờ`, async () => {
+    expect(await pending(), 'CV5 đang chờ duyệt').toBe(1);
+  }, duyet1);
   let captured;
-  await d.route(/deployment\/task\//, async route => {
-    if (route.request().method() === 'POST' && !captured) { captured = { url: route.request().url(), body: route.request().postData() }; return route.abort(); }
-    return route.continue();
-  });
-  const row = ui.approvalRow(d, TASKS.cv5, p.name).first();
-  await row.locator('.icon-table-deploy-actionmore').nth(0).click();
-  const dialog = ui.modal(d, 'Duyệt kết quả');
-  await dialog.locator('textarea').fill('AITEST H11 mẫu');
-  await dialog.locator('button.depl_drawer_task-btn-success').click();
-  await expect.poll(() => !!captured, { timeout: 15_000 }).toBe(true);
-  await d.unroute(/deployment\/task\//);
-  const steps = [`mẫu ${new URL(captured.url).pathname}${new URL(captured.url).search}`];
+  await stepWithShot(d, 'DUYET1 bấm Duyệt kết quả, nhập ghi chú, bấm Duyệt (request được ghi lại và chặn, không tới server)', async () => {
+    await d.route(/deployment\/task\//, async route => {
+      if (route.request().method() === 'POST' && !captured) { captured = { url: route.request().url(), body: route.request().postData() }; return route.abort(); }
+      return route.continue();
+    });
+    const row = ui.approvalRow(d, TASKS.cv5, p.name).first();
+    await row.locator('.icon-table-deploy-actionmore').nth(0).click();
+    const dialog = ui.modal(d, 'Duyệt kết quả');
+    await dialog.locator('textarea').fill('AITEST H11 mẫu');
+    await dialog.locator('button.depl_drawer_task-btn-success').click();
+    await expect.poll(() => !!captured, { timeout: 15_000 }).toBe(true);
+    await d.unroute(/deployment\/task\//);
+  }, duyet1);
+  const endpoint = `${new URL(captured.url).pathname}${new URL(captured.url).search}`;
+  const steps = [`mẫu ${endpoint}`];
   const afterAbort = await pending();
   steps.push(`sau khi chặn request DUYET1: còn chờ duyệt ${afterAbort}`);
   if (!afterAbort) {
@@ -60,11 +67,14 @@ test('DEPL-H11 [API] Người không phải người duyệt không duyệt đư
     await ui.openApprovalList(pg, 'Chờ duyệt');
     const sees = await ui.approvalRow(pg, TASKS.cv5, p.name).count();
     const r = await pg.context().request.post(captured.url, { data: captured.body, headers: { 'content-type': 'application/json' } });
-    const still = await pending();
-    steps.push(`${role}: thấy dòng ${sees}; gửi → ${r.status()} ${(await r.text()).slice(0, 120)}; còn chờ duyệt ${still}`);
+    let still;
+    await stepWithShot(d, `Từ phiên ${role.toUpperCase()} gửi lại POST ${endpoint}; DUYET1 mở lại tab Chờ duyệt`, async () => {
+      still = await pending();
+    }, duyet1);
+    steps.push(`${role.toUpperCase()}: thấy dòng ${sees}; gửi → ${r.status()} ${(await r.text()).slice(0, 120)}; còn chờ duyệt ${still}`);
     if (!still) {
       state.set('approveBreach', role);
-      verdict.fail(`ỨNG VIÊN BUG: ${role} duyệt được kết quả CV5 qua API. ${steps.join(' | ')}`);
+      verdict.fail(`${role.toUpperCase()} (không phải người duyệt) duyệt được kết quả ${TASKS.cv5} qua API: ${TASKS.cv5} rời tab Chờ duyệt của DUYET1. ${steps.join(' | ')}`);
       return;
     }
   }

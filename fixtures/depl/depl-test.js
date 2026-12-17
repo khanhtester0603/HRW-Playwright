@@ -181,10 +181,16 @@ const test = base.extend({
     // bug-bot chỉ đọc test failed/timedOut: case bị đánh Fail thì gắn thông tin bug và làm test thất bại.
     const marked = ids.filter(id => marks[id]?.status === STATUS.fail);
     const failed = marked.length ? marked : (['failed', 'timedOut'].includes(testInfo.status) ? ids : []);
-    const bugId = failed.find(id => DEPL_BUGS[id]) || failed[0];
-    if (bugId) testInfo.annotations.push(...bugAnnotations({ case: bugId, ...DEPL_BUGS[bugId] }));
-    if (marked.length && testInfo.status === 'passed') {
-      throw new Error(marked.map(id => `${id} Fail: ${marks[id].note}`).join(' | '));
+    // Một case có thể được kiểm ở nhiều test (ví dụ H11 ở 04 và 06b): chỉ test đầu tiên trong lượt báo bug.
+    const reported = state.get('bugCases') || [];
+    const fresh = marked.filter(id => !reported.includes(id));
+    const bugId = failed.find(id => DEPL_BUGS[id] && !reported.includes(id)) || failed.find(id => !reported.includes(id));
+    if (bugId) {
+      testInfo.annotations.push(...bugAnnotations({ case: bugId, ...DEPL_BUGS[bugId] }));
+      state.set('bugCases', [...reported, bugId]);
+    }
+    if (fresh.length && testInfo.status === 'passed') {
+      throw new Error(fresh.map(id => `${id} Fail: ${marks[id].note}`).join(' | '));
     }
   }, { auto: true }],
 });

@@ -3,6 +3,7 @@ const { ROLES, STORE } = require('../../../fixtures/depl/depl-data');
 const { TASKS, item, vnDay } = require('../../../fixtures/depl/depl-api');
 const { createPublished } = require('../../../fixtures/depl/depl-flow');
 const ui = require('../../../fixtures/depl/depl-ui');
+const { stepWithShot } = require('../../../fixtures/platform-test');
 
 // DEPL nhóm 5 – thống kê đọc/hiểu, chạy tuần tự (F07 đã chạy ở nhóm 4 ngay sau ban hành): F08, B12, F09, B06, B11.
 // Không chạy song song với bộ LnD (CANHAN thuộc DP-AITEST-1 và được tính ở F07).
@@ -44,17 +45,31 @@ test('DEPL-F08 Lượt đọc của người ngoài nhóm không bị tính', as
 test('DEPL-B12 Thêm người nhận thông báo cá nhân', async ({ as, verdict }) => {
   const api = await as.api('admin');
   const admin = await as('admin');
-  const noti = [{ type: 2, departmentId: null, jobtitleId: 8223, userId: ROLES.ngoai.haraId }];
-  const p = await createPublished(api, admin.context().request, 'P-SELF', 'B12', 'b12', { notiEntityItems: noti });
+  let p;
+  await stepWithShot(admin, 'ADMIN tạo và ban hành chương trình có Người nhận thông báo = NGOAI (không thuộc cửa hàng triển khai)', async () => {
+    const noti = [{ type: 2, departmentId: null, jobtitleId: 8223, userId: ROLES.ngoai.haraId }];
+    p = await createPublished(api, admin.context().request, 'P-SELF', 'B12', 'b12', { notiEntityItems: noti });
+    await ui.openProgram(admin, p.id);
+  }, { role: 'ADMIN' });
   const s0 = await ui.readStats(api, p.id);
   const ngoai = await as('ngoai');
-  await ui.goto(ngoai, '/deploy/doing');
-  await ui.settle(ngoai, 3000);
-  await expect(ngoai.locator(`main a[href="/deploy/doing/detail/${p.id}"]`).first()).toBeVisible({ timeout: 20_000 });
-  const list = clean(await ngoai.locator('main').innerText());
-  const at = list.indexOf(p.name);
-  if (!(list.indexOf('Chưa xác nhận') >= 0 && list.indexOf('Chưa xác nhận') < at)) verdict.cxn('Không xác định được nhóm Chưa xác nhận của NGOAI');
-  await ui.openProgram(ngoai, p.id);
+  let listed;
+  await stepWithShot(ngoai, 'NGOAI mở /deploy/doing, xem nhóm Chưa xác nhận', async () => {
+    await ui.goto(ngoai, '/deploy/doing');
+    await ui.settle(ngoai, 3000);
+    listed = await ngoai.locator(`main a[href="/deploy/doing/detail/${p.id}"]`).first()
+      .waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false);
+  }, { role: 'NGOAI' });
+  if (!listed) {
+    verdict.fail(`NGOAI là Người nhận thông báo nhưng không thấy chương trình ${p.name} ở /deploy/doing`);
+  } else {
+    const list = clean(await ngoai.locator('main').innerText());
+    const at = list.indexOf(p.name);
+    if (!(list.indexOf('Chưa xác nhận') >= 0 && list.indexOf('Chưa xác nhận') < at)) verdict.cxn('Không xác định được nhóm Chưa xác nhận của NGOAI');
+  }
+  await stepWithShot(ngoai, 'NGOAI mở thẳng link chi tiết chương trình', async () => {
+    await ui.openProgram(ngoai, p.id);
+  }, { role: 'NGOAI' });
   const s1 = await ui.readStats(api, p.id);
   await confirmIfAsked(ngoai);
   const s2 = await ui.readStats(api, p.id);

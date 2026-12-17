@@ -2,6 +2,7 @@ const { test, expect, state, ids, need } = require('../../../fixtures/depl/depl-
 const { ROLES } = require('../../../fixtures/depl/depl-data');
 const { createDraft } = require('../../../fixtures/depl/depl-flow');
 const ui = require('../../../fixtures/depl/depl-ui');
+const { stepWithShot } = require('../../../fixtures/platform-test');
 
 // DEPL nhóm 3 – vòng đời P-STD (2 vòng: DUYET1 → ADMIN). Chạy tuần tự đúng thứ tự file:
 // E01, E03, G02, E04/F06, E05, E10, E07, E06, E08, E09, E11, E17, E12, E18, F12.
@@ -94,17 +95,24 @@ test('DEPL-E10 Người duyệt không phải admin tìm chương trình cần d
 test('DEPL-E07 Lý do từ chối vượt 300 ký tự', async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('duyet1');
-  await ui.openProgram(page, p.id);
-  await ui.detail.button(page, 'Từ chối').click();
-  const dialog = ui.lastModal(page);
-  await expect(dialog).toBeVisible();
-  const box = dialog.locator('textarea');
-  await box.fill('A'.repeat(301));
-  const len = (await box.inputValue()).length;
-  const max = await box.getAttribute('maxlength');
-  const text = (await dialog.innerText()).replace(/\s+/g, ' ');
+  const role = { role: 'DUYET1' };
+  let dialog;
+  await stepWithShot(page, 'DUYET1 mở chương trình đang chờ duyệt, bấm Từ chối', async () => {
+    await ui.openProgram(page, p.id);
+    await ui.detail.button(page, 'Từ chối').click();
+    dialog = ui.lastModal(page);
+    await expect(dialog).toBeVisible();
+  }, role);
+  let len, max, text;
+  await stepWithShot(page, 'Nhập 301 ký tự vào ô Lý do từ chối', async () => {
+    const box = dialog.locator('textarea');
+    await box.fill('A'.repeat(301));
+    len = (await box.inputValue()).length;
+    max = await box.getAttribute('maxlength');
+    text = (await dialog.innerText()).replace(/\s+/g, ' ');
+  }, role);
   verdict.note(`Nhận ${len} ký tự (maxlength=${max}); ${text.slice(0, 160)}`);
-  if (len > 300 && !/300/.test(text)) verdict.fail(`Ô lý do nhận ${len} ký tự, không báo lỗi`);
+  if (len > 300 && !/300/.test(text.replace(/\(Tối đa 300 ký tự\)/g, ''))) verdict.fail(`Ô Lý do từ chối nhận ${len} ký tự (maxlength=${max}), không chặn, không báo lỗi`);
   await dialog.getByRole('button', { name: /^(Hủy|Huỷ|Đóng)$/ }).first().click().catch(() => page.keyboard.press('Escape'));
   await expect(dialog).toBeHidden();
 });

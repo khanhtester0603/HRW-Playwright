@@ -3,6 +3,7 @@ const { ROLES, programName } = require('../../../fixtures/depl/depl-data');
 const { TASKS, vnDay } = require('../../../fixtures/depl/depl-api');
 const { createDraft, submitDraft } = require('../../../fixtures/depl/depl-flow');
 const ui = require('../../../fixtures/depl/depl-ui');
+const { stepWithShot } = require('../../../fixtures/platform-test');
 
 // DEPL nhóm 7 – sau ban hành trên P-STD (chạy sau 04): I01, I04, I02, I03, I05, I06, I07, I08, I09, I10, I13, I14, I15, F13.
 // Bản nháp do Nhân bản tạo không có tên: ghi id từ URL vào state ngay (bước dọn đọc state để xoá, test data mục 6).
@@ -73,17 +74,24 @@ test('DEPL-I01 Form sửa sau ban hành', async ({ as, verdict }) => {
 test('DEPL-I04 Nội dung thông báo bắt buộc khi tick gửi', async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
-  await openEdit(page, p.id);
-  await appendContent(page, ' AITEST I04');
-  const d = await openUpdateDialog(page);
+  const role = { role: 'ADMIN' };
+  let d;
+  await stepWithShot(page, 'ADMIN mở sửa chương trình đã ban hành, thêm nội dung, bấm Cập nhật', async () => {
+    await openEdit(page, p.id);
+    await appendContent(page, ' AITEST I04');
+    d = await openUpdateDialog(page);
+  }, role);
   verdict.note(clean(await d.dialog.innerText()).replace(/\n/g, ' | ').slice(0, 300));
-  if (!(await d.sendNoti.isChecked())) await d.sendNoti.check({ force: true });
-  await d.content.fill('');
-  expect(await d.ok.isDisabled(), 'Đồng ý khoá khi nội dung trống').toBe(true);
-  await d.content.fill('B'.repeat(301));
-  const len = (await d.content.inputValue()).length;
+  let len;
+  await stepWithShot(page, 'Tick Gửi thông báo, để trống nội dung (Đồng ý bị khoá), rồi nhập 301 ký tự', async () => {
+    if (!(await d.sendNoti.isChecked())) await d.sendNoti.check({ force: true });
+    await d.content.fill('');
+    expect(await d.ok.isDisabled(), 'Đồng ý khoá khi nội dung trống').toBe(true);
+    await d.content.fill('B'.repeat(301));
+    len = (await d.content.inputValue()).length;
+  }, role);
   verdict.note(`Nhận ${len} ký tự`);
-  if (len > 300 && !/300/.test(await d.dialog.innerText())) verdict.fail(`Nội dung thông báo nhận ${len} ký tự`);
+  if (len > 300 && !/300/.test((await d.dialog.innerText()).replace(/\(Tối đa 300 ký tự\)/g, ''))) verdict.fail(`Ô Nội dung thông báo nhận ${len} ký tự, không chặn, không báo lỗi`);
   await d.dialog.getByRole('button', { name: /^(Hủy|Huỷ|Đóng)$/ }).first().click();
   await ui.form.cancelButton(page).click().catch(() => {});
 });

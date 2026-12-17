@@ -3,6 +3,7 @@ const { API, ROLES, STORE, FILES, RUN, PREFIX } = require('../../../fixtures/dep
 const { TASKS, vnDay } = require('../../../fixtures/depl/depl-api');
 const { programContext } = require('../../../fixtures/depl/depl-flow');
 const ui = require('../../../fixtures/depl/depl-ui');
+const { stepWithShot } = require('../../../fixtures/platform-test');
 
 // DEPL nhóm 4 – sau khi P-STD ban hành (chạy sau 03). Thứ tự theo QC:
 // F03, H09, H01, G01, A05, A06, (ảnh báo cáo trước), F07+F04+F05, F01, F10, F11, G08, G03, G09, G04, G05/G06, G07, G10,
@@ -272,19 +273,27 @@ test('DEPL-G09 [API] Hoàn thành hộ người khác', async ({ as, verdict }) 
   const p = std(verdict);
   const g03 = need(verdict, state.get('g03Request'), 'request G03');
   const canhan = await as('canhan');
-  const href = await openFromList(canhan, MY, TASKS.cv2, p.id);
+  let href;
+  await stepWithShot(canhan, `CANHAN mở công việc cá nhân ${TASKS.cv2} (chưa hoàn thành)`, async () => {
+    href = await openFromList(canhan, MY, TASKS.cv2, p.id);
+  }, { role: 'CANHAN' });
   const cv2Id = href.split('/').pop();
   const nvch = await as('nvch');
   const body = { ...g03.body, id: cv2Id, description: 'AITEST G09 hoàn thành hộ' };
   const r = await nvch.context().request.post(g03.url, { data: body });
   const res = await r.json().catch(() => ({}));
-  verdict.note(`NVCH gửi ${new URL(g03.url).pathname} cho CV2 → ${r.status()} ${JSON.stringify(res).slice(0, 160)}`);
-  await ui.goto(canhan, href);
-  await ui.settle(canhan, 2500);
-  const doneNow = (await drawerText(canhan)).includes('Công việc đã được thực hiện vào');
+  const sent = `NVCH gửi POST ${new URL(g03.url).pathname} cho ${TASKS.cv2} của CANHAN → ${r.status()} ${JSON.stringify(res).slice(0, 160)}`;
+  verdict.note(sent);
+  let doneNow;
+  await stepWithShot(canhan, `Từ phiên NVCH gửi POST ${new URL(g03.url).pathname} hoàn thành ${TASKS.cv2}; CANHAN mở lại công việc`, async () => {
+    await ui.goto(canhan, href);
+    await ui.settle(canhan, 2500);
+    const done = async () => /Công việc đã được thực hiện vào|AITEST G09 hoàn thành hộ/.test(await drawerText(canhan));
+    doneNow = await expect.poll(done, { timeout: 15_000 }).toBe(true).then(() => true, () => false);
+  }, { role: 'CANHAN' });
   if (doneNow) {
     state.set('g09Breach', true);
-    verdict.fail('NVCH hoàn thành được CV2 của CANHAN qua API (ứng viên bug); dừng G04');
+    verdict.fail(`${sent}. Công việc của CANHAN chuyển "Đã thực hiện" với ghi chú của NVCH; dừng G04`);
   }
 });
 
@@ -625,15 +634,23 @@ test('DEPL-J07 Cửa hàng của tôi', async ({ as, verdict }) => {
 });
 
 test('DEPL-J08 Chương trình đã tạo', async ({ as, verdict }) => {
-  std(verdict);
+  const p = std(verdict);
   const page = await as('admin');
   const api = await as.api('admin');
-  await ui.goto(page, '/deploy/setting/owner');
-  await ui.settle(page, 2500);
-  await page.getByPlaceholder('Nhập tên chương trình hoặc mô tả', { exact: true }).fill(`${PREFIX}${RUN}`);
-  await page.keyboard.press('Enter');
-  await ui.settle(page, 3000);
-  const text = await mainText(page);
+  const role = { role: 'ADMIN' };
+  const search = async keyword => {
+    const box = page.getByPlaceholder('Nhập tên chương trình hoặc mô tả', { exact: true });
+    await box.fill(keyword);
+    await page.keyboard.press('Enter');
+    await ui.settle(page, 3000);
+  };
+  let text;
+  await stepWithShot(page, `ADMIN mở /deploy/setting/owner, tìm "${PREFIX}${RUN}"`, async () => {
+    await ui.goto(page, '/deploy/setting/owner');
+    await ui.settle(page, 2500);
+    await search(`${PREFIX}${RUN}`);
+    text = await mainText(page);
+  }, role);
   for (const c of ['Tên', 'Độ ưu tiên', 'Người tạo', 'Thời gian tạo', 'Trạng thái']) await verdict.check(() => expect(text).toContain(c), `Thiếu cột ${c}`);
   const label = { 0: 'Nháp', 1: 'Chờ duyệt', 2: 'Bị từ chối', 3: 'Đã ban hành' };
   const list = await api.paging(`${PREFIX}${RUN}`);
@@ -648,6 +665,18 @@ test('DEPL-J08 Chương trình đã tạo', async ({ as, verdict }) => {
     if (!ok) verdict.fail(`Trạng thái hiển thị của ${prog.name} khác API (${label[prog.status]})`);
   }
   verdict.note(checked.join('; '));
+  // DEPL-BUG-06: nhập đúng tên đầy đủ thì chương trình đó phải đứng đầu và không kéo theo chương trình khác.
+  await stepWithShot(page, `Nhập đúng tên đầy đủ "${p.name}" vào ô tìm, bấm Enter`, async () => {
+    await search(p.name);
+  }, role);
+  const rows = (await page.locator('main').locator('.program-table__row, tbody tr').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const first = rows.findIndex(t => t.includes(p.name));
+  const others = rows.filter(t => !t.includes(p.name)).length;
+  verdict.note(`Tìm tên đầy đủ: ${rows.length} dòng trang đầu, chương trình đúng ở vị trí ${first + 1 || 'không thấy'}, ${others} dòng khác tên`);
+  if (!rows.length) verdict.cxn('Không đọc được dòng kết quả khi tìm tên đầy đủ (selector dòng)');
+  else if (first !== 0 || others > 0) {
+    verdict.fail(`Tìm đúng tên đầy đủ "${p.name}" ra ${rows.length} dòng ở trang đầu; chương trình đúng tên ở vị trí ${first + 1 || 'không thấy'}, có ${others} chương trình khác tên (tìm theo từng từ rời)`);
+  }
 });
 
 test('DEPL-J09 Bộ lọc Công việc cần duyệt', async ({ as, verdict }) => {
