@@ -34,6 +34,12 @@ async function withWriteLocks(dir,dest,lockDir,work) {
       work(async()=>{ await checkDest(); await checkRun() },root)))
 }
 
+function verificationIssue(entry) {
+  const missing = entry.missingImages?.filter(Number.isSafeInteger) || []
+  return [entry.step, missing.length && 'Chưa xác minh được ảnh trên Task ở bước ' + missing.join(', ')]
+    .filter(Boolean).join(' · ')
+}
+
 async function execute(args,deps={}) {
   const target = parseParent(args.parent)
   const dir = path.dirname(path.resolve(args.report))
@@ -90,10 +96,10 @@ async function execute(args,deps={}) {
           }
         }
         results.push(result)
-        console.log(sanitize([result.key,result.status,result.link,result.step].filter(Boolean).join(' ')))
+        console.log(sanitize([result.key,result.status,result.link,verificationIssue(result)].filter(Boolean).join(' ')))
         await check()
         const rows = (await history()).filter(e=>e.runId===item.runId)
-          .map(e=>({...e,time:e.updatedAt && new Date(e.updatedAt).toISOString(),error:e.step}))
+          .map(e=>({...e,time:e.updatedAt && new Date(e.updatedAt).toISOString(),error:verificationIssue(e)}))
         if (hash && rows.length) {
           try {
             await checkReport()

@@ -7,7 +7,7 @@ const {fork} = require('node:child_process')
 const {prepare,digest} = require('../plan')
 const {execute} = require('../execute')
 
-const dest = {origin:'https://tasks.zuizui.io',orgId:'o',qcId:'qc',assigneeId:'dev'}
+const dest = {origin:'https://tasks.zuizui.io',orgId:'o',qcId:'qc',assigneeId:'dev',projectId:'p',botId:'bot',approverId:'lead'}
 const parent = dest.origin+'/task/me/f'
 function fake(root, keys) {
   const api = {listChildren:()=>[],async createTask() {
@@ -16,7 +16,7 @@ function fake(root, keys) {
   }}
   return {lockDir:path.join(root,'locks'),priorityMap:{high:1},verifyTarget:()=>dest,
     openSession:()=>({api,close(){}}),syncStatus:()=>{},
-    readSelection:()=>keys.map(key=>({key,runId:'run',title:key,images:[],severity:'high'}))}
+    readSelection:()=>keys.map(key=>({key,runId:'run',title:key,content:'test',images:[],severity:'high'}))}
 }
 async function fixture(t,keys=['A']) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'execute-'))
@@ -34,6 +34,10 @@ async function fixture(t,keys=['A']) {
 if (process.argv[2] === 'worker') {
   const [, , ,root,json,mode] = process.argv
   const deps = fake(root,['A'])
+  if (mode === 'after-create') deps.openSession().api.createTask = async fields => {
+    await fs.writeFile(path.join(root,'server.json'),JSON.stringify({...fields,id:'task',creatorId:'bot',deleted:false,closed:false}))
+    process.exit(8)
+  }
   if (mode === 'crash') deps.verifyTarget = ()=>process.exit(9)
   execute(JSON.parse(json),deps).catch(()=>{process.exitCode=2})
 } else {
@@ -46,6 +50,49 @@ if (process.argv[2] === 'worker') {
     assert.deepEqual((await Promise.all([run(f),run(f)])).sort(),[0,2])
     assert.equal(await run(f),2)
     assert.equal(await fs.readFile(path.join(f.root,'calls'),'utf8'),'1')
+  })
+  test('crash after server creation: a new plan reconciles instead of creating twice', async t=>{
+    const f = await fixture(t)
+    assert.equal(await run(f,'after-create'),8)
+    const {root,args,deps}=f
+    const dir=path.dirname(args.report)
+    const state=async()=>JSON.parse(await fs.readFile(path.join(dir,'state.json'))).entries[0]
+    assert.equal((await state()).status,'creating')
+    // The worker has exited. Simulate QC releasing only its abandoned locks.
+    await fs.unlink(path.join(dir,'.bug-bot.lock'))
+    await fs.unlink(path.join(deps.lockDir,digest([dest.origin,dest.orgId,dest.qcId])+'.lock'))
+    const task=JSON.parse(await fs.readFile(path.join(root,'server.json')))
+    const api=deps.openSession().api
+    api.listChildren=()=>[task]
+    api.readTask=()=>task
+    const {plan}=await prepare(args,deps.openSession(),{url:parent},deps)
+    assert.equal(plan.items[0].action,'block')
+    await fs.writeFile(path.join(dir,'plan.json'),JSON.stringify(plan))
+    await execute({...args,plan:digest(plan)},deps)
+    assert.equal((await state()).taskId,'task')
+    assert.equal((await state()).status,'needs_review')
+    await assert.rejects(fs.access(path.join(root,'calls')))
+  })
+  test('remote image failure reports the exact steps and task link',async t=>{
+    const {args,deps,root}=await fixture(t)
+    const api=deps.openSession().api
+    let task, rows
+    api.createTask=fields=>task={...fields,id:'t',deleted:false,creatorId:'bot',approverId:'lead',images:[],content:require('../task-operations').canonical(fields.content)}
+    api.readTask=()=>task
+    api.setApproverUserOfTask=()=>true
+    api.upload=()=>false
+    api.attach=()=>false
+    deps.syncStatus=(_,r)=>{rows=r}
+    const file=path.join(root,'shot.png')
+    await fs.writeFile(file,'png')
+    const [item]=deps.readSelection()
+    deps.readSelection=()=>[{...item,images:[{stepIndex:2,path:file}]}]
+    const {plan}=await prepare(args,deps.openSession(),{url:parent},deps)
+    await fs.writeFile(path.join(root,'run','plan.json'),JSON.stringify(plan))
+    await execute({...args,plan:digest(plan)},deps)
+    assert.equal(rows[0].status,'needs_review')
+    assert.match(rows[0].link,/task\/me\/t$/)
+    assert.match(rows[0].error,/bước 2/)
   })
   test('crash leaves a lock for QC',async t=>{
     const f = await fixture(t)
