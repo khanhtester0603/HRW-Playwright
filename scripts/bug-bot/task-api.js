@@ -4,7 +4,7 @@ function createTaskApi({origin, request}, bindOperations) {
     throw new Error('Origin không hợp lệ.');
   if (!bindOperations)
     throw new Error('Chưa xác minh hợp đồng API Task trên staging. Chưa thể kết nối Task.');
-  async function graphql(query, variables) {
+  async function send(query, variables) {
     const response = await request.post(origin + '/call/ta_api/graphql', {
       data: {query, variables}, maxRedirects: 0, maxRetries: 0, timeout: 30000,
     });
@@ -13,6 +13,10 @@ function createTaskApi({origin, request}, bindOperations) {
     if (!result?.data || result.errors?.length)
       throw new Error('GraphQL không trả kết quả đầy đủ.');
     return result.data;
+  }
+  async function graphql(query, variables) {
+    try { return await send(query, variables); }
+    catch { throw new Error("GraphQL thất bại."); }
   }
   return bindOperations({graphql, origin, request});
 }

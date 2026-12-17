@@ -19,3 +19,9 @@ test('reject partial errors and disable HTTP retries and redirects', async () =>
   await assert.rejects(api.read(), /^Error: GraphQL/);
   assert.equal(calls,1);
 });
+test('errors never include raw transport diagnostics', async () => {
+  for (const post of [async () => {throw Error('secret')}, async () => ({ok:()=>true,json:async()=>{throw Error('secret')}})]) {
+    const api=createTaskApi({origin,request:{post}}, ({graphql}) => ({read:()=>graphql('query Test { id }',{})}));
+    await assert.rejects(api.read(), /^Error: GraphQL thất bại\.$/);
+  }
+});
