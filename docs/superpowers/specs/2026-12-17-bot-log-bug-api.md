@@ -16,4 +16,13 @@ QC cho phép tài khoản ZUIZUI mặc định kiểm chứng chỉ đọc trên
 
 - Cần nguồn user ID và org ID của phiên thực tế để so với cấu hình BOT và kiểm tra membership. Tên hiển thị trùng với chủ dự án chưa đủ xác thực. Bộ đọc chỉ dùng trên staging, chưa nối vào CLI ghi.
 - So khớp tổng số con với danh sách trả về, dừng nếu thiếu. Chưa kiểm chứng giới hạn phân trang với tập lớn, cách xử lý task đã xoá, lỗi hết phiên và mapping trạng thái.
-- Chưa kiểm chứng tạo task, gán duyệt, ngày kế hoạch, bốn mức priority, idempotency, định dạng mô tả, upload, file đính kèm hoặc xoá mềm trong phiên này. Giữ chặn mutation và production.
+- Phiên đọc ban đầu không ghi dữ liệu. Lần thử riêng bên dưới không mở quyền ghi tự động cho CLI hay production.
+
+## Lần thử ghi một bug trên staging ngày 17/12/2026
+
+QC cho phép ZUIZUI mặc định tạo đúng một bug. Đã tạo BOT-SMOKE-20261217 bằng phiên Playwright riêng. Không chạy lại thao tác tạo. Giữ task để QC kiểm tra.
+
+- createTask trả id. Dùng parent_Id của [QC], project_Id của Test 3, assignTo_Id dạng số của [DEV], priority 4 và hai ngày kế hoạch null. Đọc lại đúng nội dung văn bản, priority, ngày, tác giả, parent, project và người nhận. Tác giả trùng ID chủ dự án có trong member_Ids. Server nhận người thực hiện ngoài member_Ids trong lần thử này.
+- setApproverUserOfTask với id task mới và approverId dạng số. Đọc lại approverEntity.user_Id khớp assignTo.id của [QC].
+- File đính kèm từ UI dùng POST /file/upload_multi với multipart trường files. Dùng file.url của phần tử phản hồi cho updateAttachmentOfTask với taskId, attachmentOfAdd gồm name, url, isConfig=false và attachmentIdOfDelete rỗng. Không lưu URL ký. Đọc lại đúng một file và trình duyệt đã tải PNG giống từng byte với ảnh minh hoạ gốc.
+- Sau khi tải lại, chỉ một task con [QC] có mã này. Chưa xác nhận chèn ảnh nội tuyến, toàn bộ thang priority, giới hạn upload, idempotency, xoá mềm hoặc quy trình CLI bằng tài khoản BOT.
