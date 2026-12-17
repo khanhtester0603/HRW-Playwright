@@ -26,3 +26,26 @@ QC cho phép ZUIZUI mặc định tạo đúng một bug. Đã tạo BOT-SMOKE-2
 - setApproverUserOfTask với id task mới và approverId dạng số. Đọc lại approverEntity.user_Id khớp assignTo.id của [QC].
 - File đính kèm từ UI dùng POST /file/upload_multi với multipart trường files. Dùng file.url của phần tử phản hồi cho updateAttachmentOfTask với taskId, attachmentOfAdd gồm name, url, isConfig=false và attachmentIdOfDelete rỗng. Không lưu URL ký. Đọc lại đúng một file và trình duyệt đã tải PNG giống từng byte với ảnh minh hoạ gốc.
 - Sau khi tải lại, chỉ một task con [QC] có mã này. Chưa xác nhận chèn ảnh nội tuyến, toàn bộ thang priority, giới hạn upload, idempotency, xoá mềm hoặc quy trình CLI bằng tài khoản BOT.
+
+## A01 — Danh tính phiên (17/12/2026, chỉ đọc)
+
+Kiểm tra bằng hai tài khoản staging (`ZUIZUI` mặc định và `ZUIZUI_NV_B`). Chỉ in kiểu dữ liệu và kết quả so sánh, không lưu giá trị.
+
+| Nguồn | Kết quả |
+|---|---|
+| `document.user` trên trang app Task (`/task/me`) | Server nhúng sẵn khi trả HTML. Có `Id` (number), `OrgId` (number), `OrgName`, `Roles`. Không cần gọi thêm API. |
+| `document.user.Id` | Với cả hai tài khoản, trùng `created_By.id` của task do chính tài khoản đó tạo. Với `ZUIZUI` mặc định, có trong `member_Ids` của Test 3. **Dùng làm user ID của BOT.** |
+| `document.user.OrgId` | Trùng orgId của org THL. **Dùng làm org ID của BOT.** |
+| `document.user.data.haraId` | Không trùng `Id` và không trùng `created_By.id`. Không dùng. |
+| `hr_api/me` | Có `haraId` nhưng không có orgId ở cấp ngoài, và trả nhiều thông tin cá nhân. Không dùng. |
+| Phiên hết hạn | Trang `/task/me` trả 302 về `/Account/Login`, nên `document.user` không có. Binding `identity()` trả `null` trong trường hợp này để `openSession` đăng nhập lại. |
+| `project.active_Status = false` (Test 3) | UI vẫn hiển thị dự án bình thường, có nút "Tạo công việc"; bug mẫu vẫn tạo được. Không phải tín hiệu quyền ghi. BOT không dựa vào cờ này. |
+
+## A05 — Lỗi và phiên hết hạn (17/12/2026, phần chỉ đọc)
+
+| Tình huống | Phản hồi |
+|---|---|
+| GraphQL không có cookie hoặc cookie sai | HTTP 401, `content-type: application/json`, `errors[].extensions.code = "authorization"`. `task-api.js` đã coi 401/403 là mất quyền. |
+| Trang app Task không có cookie | HTTP 302, `Location: /Account/Login?...` |
+| Query sai trường | HTTP 200 kèm `errors[].extensions.code = "Field"` và không có `data` đầy đủ. `task-api.js` đã từ chối mọi kết quả có `errors`. |
+| Idempotency key | Chưa kiểm chứng; cần thao tác ghi, chờ QC cho phép. Đã biết `POST /api/internal/tasks` không chống trùng. |
