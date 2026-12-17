@@ -46,8 +46,31 @@ function runNamePattern(run) {
   return new RegExp(`${PREFIX}${String(run).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_-])`, 'u');
 }
 
+// Phản hồi dùng để quyết định xoá/dọn phải rõ ràng: HTTP 200, JSON object, không có cờ lỗi.
+// Lỗi hoặc phản hồi không xác định (503, HTML, body {"message":"error"}…) → ném lỗi, không coi là rỗng hay đã xoá.
+function confirmed(r, what) {
+  const b = r.body;
+  const failed = !b || typeof b !== 'object' || Array.isArray(b) || 'raw' in b || !('data' in b) ||
+    b.error || b.errors || b.success === false || b.isSuccess === false;
+  if (r.status !== 200 || failed) {
+    throw new Error(`Dừng: ${what} trả phản hồi lỗi hoặc không xác định (${r.status} ${JSON.stringify(b).slice(0, 120)})`);
+  }
+  return b.data;
+}
+
+function list(r, what) {
+  const data = confirmed(r, what);
+  if (!Array.isArray(data)) throw new Error(`Dừng: ${what} không trả danh sách (${r.status} ${JSON.stringify(r.body).slice(0, 120)})`);
+  return data;
+}
+
 function deployApi(request) {
   const get = async path => json(await request.get(`${API}/${path}`), path);
+  // true/false chỉ khi server xác nhận; lỗi thì ném.
+  const exists = async id => {
+    const data = confirmed(await get(`checklist/getbyid?id=${encodeURIComponent(id)}`), `checklist/getbyid ${id}`);
+    return data !== null && data !== undefined;
+  };
   return {
     get,
     systemSetting: async () => (await get('system_setting')).body.data,
@@ -62,7 +85,7 @@ function deployApi(request) {
     paging: async (name, pageSize = 50) => {
       const r = await get(`checklist/pagingsetting?name=${encodeURIComponent(name)}&taskName=&page=1&page_size=${pageSize}`);
       // Server không lọc chặt theo tên (trả cả chương trình khác): lọc lại ở client.
-      return (r.body.data || []).filter(x => String(x.name || '').includes(name));
+      return list(r, 'checklist/pagingsetting').filter(x => String(x.name || '').includes(name));
     },
     add: async payload => {
       if (!String(payload.name || '').startsWith(PREFIX)) throw new Error('Chỉ tạo chương trình tên bắt đầu "AITEST DEPL ".');
@@ -71,22 +94,30 @@ function deployApi(request) {
     // Chương trình của đúng lượt `run`: "AITEST DEPL <run>" hoặc "AITEST DEPL <run> …". QA1 không khớp QA12.
     runPrograms: async (run, pageSize = 50) => {
       const r = await get(`checklist/pagingsetting?name=${encodeURIComponent(PREFIX + run)}&taskName=&page=1&page_size=${pageSize}`);
-      return (r.body.data || []).filter(x => isRunName(x.name, run));
+      return list(r, 'checklist/pagingsetting').filter(x => isRunName(x.name, run));
     },
-    // Xoá theo id sau khi đọc lại tên từ server ngay trước lệnh xoá.
+    exists,
+    // Xoá theo id sau khi đọc lại tên từ server ngay trước lệnh xoá, rồi đọc lại để xác nhận đã xoá.
+    // Trả { status, confirmed: true } hoặc { skipped } khi server xác nhận không còn; mọi trường hợp khác ném lỗi.
     // Có `run`: tên phải thuộc đúng lượt đó (tên có thể đã đổi sau khi truy vấn danh sách).
     // Không có `run`: tên bắt đầu "AITEST DEPL ". `allowUnnamed`: chấp nhận tên rỗng (bản nháp do Nhân bản tạo).
     remove: async (id, { allowUnnamed = false, run } = {}) => {
       const r = await get(`checklist/getbyid?id=${encodeURIComponent(id)}`);
-      const program = r.body && r.body.data;
-      if (!program) return { status: r.status, skipped: 'không còn trên server' };
+      const program = confirmed(r, `checklist/getbyid ${id}`);
+      if (program === null || program === undefined) return { status: r.status, skipped: 'không còn trên server', confirmed: true };
       const name = program.name || '';
       const owned = run === undefined ? name.startsWith(PREFIX) : isRunName(name, run);
       if (!(owned || (allowUnnamed && !name))) {
         throw new Error(`Từ chối xoá chương trình không thuộc ${run === undefined ? 'DEPL' : `lượt ${run}`}: ${id} "${name}"`);
       }
       const reason = program.status === 0 ? '' : `&reason=${encodeURIComponent(DELETE_REASON)}`;
-      return json(await request.delete(`${API}/checklist/delete?id=${encodeURIComponent(id)}${reason}`), 'checklist/delete');
+      const d = await json(await request.delete(`${API}/checklist/delete?id=${encodeURIComponent(id)}${reason}`), 'checklist/delete');
+      const b = d.body;
+      if (!d.ok || (b && typeof b === 'object' && (b.error || b.errors || b.success === false || b.isSuccess === false))) {
+        throw new Error(`Dừng: checklist/delete ${id} lỗi (${d.status} ${JSON.stringify(b).slice(0, 120)})`);
+      }
+      if (await exists(id)) throw new Error(`Dừng: checklist/delete ${id} trả ${d.status} nhưng chương trình vẫn còn`);
+      return { ...d, confirmed: true };
     },
   };
 }

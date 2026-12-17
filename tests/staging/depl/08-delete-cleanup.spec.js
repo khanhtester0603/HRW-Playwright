@@ -3,6 +3,7 @@ const { join } = require('node:path');
 const { test, expect, state, results, need, RUN_DIR } = require('../../../fixtures/depl/depl-test');
 const { RUN, DELETE_REASON, TEST_DATA_DOC, TEST_CASES_DOC } = require('../../../fixtures/depl/depl-data');
 const { TASKS, runNamePattern } = require('../../../fixtures/depl/depl-api');
+const { cleanStatePrograms, sweepRun } = require('../../../fixtures/depl/depl-cleanup');
 const ui = require('../../../fixtures/depl/depl-ui');
 
 // DEPL nhóm 8 – K06 (xuất báo cáo, trước khi xoá), I12 (xoá P-STD đã ban hành), K05, rồi dọn dữ liệu (test data mục 5),
@@ -44,7 +45,7 @@ test('DEPL-I12 Xoá chương trình đã ban hành', { tag: '@depl' }, async ({ 
   const p = need(verdict, state.get('std'), 'P-STD');
   const api = await as.api('admin');
   const page = await as('admin');
-  if (!(await api.programRaw(p.id)).body?.data) verdict.skip('P-STD không còn');
+  if (!(await api.exists(p.id))) verdict.skip('P-STD không còn');
   await ui.openProgram(page, p.id);
   await ui.chooseMenu(page, 'Xoá');
   const dialog = ui.lastModal(page);
@@ -91,29 +92,12 @@ test('DEPL-K05 Báo cáo sau khi xoá chương trình', { tag: '@depl' }, async 
 
 test('dọn dữ liệu lượt (test data mục 5) và ghi mục 6', { tag: '@depl' }, async ({ as }) => {
   const api = await as.api('admin');
-  const log = [];
-  const s = state.get('programs') || [];
-  for (const p of s) {
-    if (p.cleaned || !p.id) continue;
-    try {
-      // Chương trình của lượt này: đọc lại tên ngay trước khi xoá, phải đúng mã lượt (QA1 không khớp QA12).
-      // Bản nháp không tên và chương trình của lượt cũ (run khác) giữ quy tắc riêng.
-      const ownRun = !p.run || p.run === RUN;
-      const r = await api.remove(p.id, { allowUnnamed: !!p.unnamed || /không tên/.test(p.name || ''), ...(ownRun && { run: RUN }) });
-      const gone = !(await api.programRaw(p.id)).body?.data;
-      state.addProgram({ id: p.id, cleaned: gone, status: gone ? `${p.status || ''} → đã xoá khi dọn` : p.status });
-      log.push(`${p.id} ${r.status ?? r.skipped} ${gone ? 'đã xoá' : 'CÒN'}`);
-    } catch (e) {
-      log.push(`${p.id} lỗi: ${String(e.message).slice(0, 120)}`);
-    }
-  }
-  // Còn sót theo tên của lượt (ví dụ bản nháp trùng do lưu nháp 2 lần ở B02).
-  for (const p of await api.runPrograms(RUN, 200)) {
-    const r = await api.remove(p.id, { run: RUN });
-    state.addProgram({ id: p.id, name: p.name, status: 'Sót theo tên → đã xoá khi dọn', cleaned: true });
-    log.push(`sót ${p.id} → ${r.status}`);
-  }
+  // cleaned chỉ ghi sau khi xác nhận đã xoá; phản hồi lỗi hoặc không xác định thì dừng (xem depl-cleanup.js).
+  const { log, failed } = await cleanStatePrograms({ api, programs: state.get('programs') || [], run: RUN, addProgram: state.addProgram });
   test.info().annotations.push({ type: 'dọn', description: log.join('; ') });
+  expect(failed, 'chương trình dọn lỗi hoặc chưa xác nhận đã xoá').toEqual([]);
+  const swept = await sweepRun({ api, run: RUN, addProgram: state.addProgram });
+  if (swept.length) test.info().annotations.push({ type: 'dọn', description: swept.join('; ') });
   expect(await api.runPrograms(RUN, 200), 'pagingsetting trả rỗng').toEqual([]);
   const d = await as('duyet1');
   await ui.openApprovalList(d, 'Tất cả');

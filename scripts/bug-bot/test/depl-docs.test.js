@@ -9,6 +9,7 @@ const { readRun } = require('../results');
 
 process.env.DEPL_RUN ||= 'QA1';
 const { REQUIRED_DOCS, DOCS_DIR, missingDocs, assertDocs } = require('../../../fixtures/depl/depl-data');
+const { STORE_GUARD_VERSION } = require('../../../fixtures/depl/store-guard');
 
 const names = REQUIRED_DOCS.map(file => path.relative(DOCS_DIR, file));
 
@@ -52,7 +53,7 @@ test('DEPL docs / báo thiếu file, file rỗng và thư mục thay cho file', 
 async function runFixture(t, docsDir) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'depl-docs-run-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  await fs.writeFile(path.join(dir, 'state.json'), JSON.stringify({ storeGuard: { at: Date.now(), ok: false, bad: ['FAKE-STOP'] } }));
+  await fs.writeFile(path.join(dir, 'state.json'), JSON.stringify({ storeGuard: { version: STORE_GUARD_VERSION, at: Date.now(), ok: false, bad: ['FAKE-STOP'] } }));
   const fixture = JSON.stringify(require.resolve('../../../fixtures/depl/depl-test'));
   await fs.writeFile(path.join(dir, 'playwright.config.js'), `module.exports={workers:1,retries:0,projects:[{name:'staging'}],
     reporter:[['json',{outputFile:__dirname+'/results.json'}]]}`);
@@ -63,9 +64,17 @@ async function runFixture(t, docsDir) {
     });
     test('DEPL-00 chuẩn bị: dọn lượt cũ', async()=>{throw Error('Unexpected cleanup')});
   `);
+  // Chặn cứng mọi lần đọc file .env trong tiến trình con và ghi lại nếu có.
+  const hook = path.join(dir, 'no-env.js');
+  await fs.writeFile(hook, `const fs=require('node:fs');const mark=${JSON.stringify(path.join(dir, 'env-read'))};
+    const deny=f=>{if(/[\\/]\\.env/.test(String(f))){fs.appendFileSync(mark,String(f)+'\\n');throw Object.assign(Error('blocked'),{code:'EACCES'})}};
+    for(const k of ['readFileSync','openSync']){const o=fs[k];fs[k]=function(f,...a){deny(f);return o.call(this,f,...a)}}
+    for(const k of ['readFile','open']){const o=fs.promises[k];fs.promises[k]=function(f,...a){deny(f);return o.call(this,f,...a)}}`);
   const { code = 0 } = await exec(process.execPath, [require.resolve('@playwright/test/cli'), 'test'], {
-    cwd: dir, env: { ...process.env, DEPL_RUN: dir, DEPL_ALLOW_WRITE: '1', DEPL_DOCS_DIR: docsDir },
+    cwd: dir, env: { ...process.env, DEPL_RUN: dir, DEPL_ALLOW_WRITE: '1', DEPL_DOCS_DIR: docsDir,
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --require ${JSON.stringify(hook)}` },
   }).catch(e => e);
+  await assert.rejects(fs.access(path.join(dir, 'env-read')), 'fixture không được đọc .env');
   const [report] = await readRun(dir);
   return { code, error: report.bugs[0]?.error || '' };
 }

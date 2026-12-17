@@ -2,6 +2,8 @@
 // Chỉ cho chạy khi chứng minh được danh sách đầy đủ và mọi người đều thuộc nhóm "Nguyễn Văn AI…".
 
 const STORE_GUARD_TTL = 30 * 60_000;
+// Tăng khi đổi cách kiểm. Cache không có hoặc khác version (ví dụ bản cũ chỉ đọc trang đầu) phải đọc lại toàn bộ.
+const STORE_GUARD_VERSION = 2;
 const isAitest = name => /^Nguyễn Văn AI\b/.test(name);
 const nameOf = e => e.fullName || e.name || e.displayName || '';
 const idOf = e => String(e.id ?? e.haraId ?? e.userId ?? e.employeeId ?? JSON.stringify(e));
@@ -49,7 +51,7 @@ async function readStoreEmployees(fetchPage, { pageSize = 50, maxPages = 100 } =
 // Kết quả đạt chỉ lưu sau khi đọc toàn bộ. Dừng (không lưu) nếu không chứng minh được danh sách đầy đủ.
 async function guardStore({ fetchPage, state, now = Date.now(), pageSize, maxPages }) {
   const last = state.get('storeGuard');
-  if (last && now - last.at <= STORE_GUARD_TTL) {
+  if (last?.version === STORE_GUARD_VERSION && Number.isFinite(last.at) && last.at <= now && now - last.at <= STORE_GUARD_TTL) {
     if (last.ok) return last;
     throw new Error(`Dừng: kiểm tra DP-AITEST-1 lần trước không đạt (${(last.bad || []).join(', ')})`);
   }
@@ -59,10 +61,10 @@ async function guardStore({ fetchPage, state, now = Date.now(), pageSize, maxPag
   }
   const bad = result.names.filter(name => !isAitest(name));
   if (!result.names.length || bad.length) {
-    state.set('storeGuard', { at: now, ok: false, bad, count: result.names.length });
+    state.set('storeGuard', { version: STORE_GUARD_VERSION, at: now, ok: false, bad, count: result.names.length });
     throw new Error(`Dừng: DP-AITEST-1 có nhân viên không phải AITEST hoặc danh sách rỗng (${result.names.length} người, lạ: ${bad.join(', ')})`);
   }
-  return state.set('storeGuard', { at: now, ok: true, count: result.names.length, pages: result.pages });
+  return state.set('storeGuard', { version: STORE_GUARD_VERSION, at: now, ok: true, count: result.names.length, pages: result.pages });
 }
 
-module.exports = { readStoreEmployees, guardStore, isAitest, STORE_GUARD_TTL };
+module.exports = { readStoreEmployees, guardStore, isAitest, STORE_GUARD_TTL, STORE_GUARD_VERSION };

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readStoreEmployees, guardStore, STORE_GUARD_TTL } = require('../../../fixtures/depl/store-guard');
+const { readStoreEmployees, guardStore, STORE_GUARD_TTL, STORE_GUARD_VERSION } = require('../../../fixtures/depl/store-guard');
 
 const aitest = n => Array.from({ length: n }, (_, i) => ({ id: 1000 + i, fullName: `Nguyễn Văn AI NV-${i + 1}` }));
 
@@ -41,7 +41,7 @@ test('DEPL store guard / danh sách hợp lệ nhiều trang mới lưu kết qu
     const { fetchPage, calls } = server(aitest(count), { total });
     const state = memoryState();
     const result = await guardStore({ fetchPage, state, now: 10 });
-    assert.deepEqual(result, { at: 10, ok: true, count, pages });
+    assert.deepEqual(result, { version: STORE_GUARD_VERSION, at: 10, ok: true, count, pages });
     assert.equal(calls.length, pages);
     await guardStore({ fetchPage: () => assert.fail('cached'), state, now: 10 + STORE_GUARD_TTL });
     assert.equal(calls.length, pages);
@@ -70,8 +70,31 @@ test('DEPL store guard / trang lỗi hoặc không chứng minh được đầy 
   await assert.rejects(guardStore({ fetchPage: server([]).fetchPage, state, now: 1 }), /danh sách rỗng/);
   assert.equal(state.store.storeGuard.ok, false);
   // Hết hạn 30 phút: đọc lại toàn bộ thay vì dùng kết quả cũ.
-  const fresh = memoryState({ storeGuard: { at: 0, ok: true, count: 1 } });
+  const fresh = memoryState({ storeGuard: { version: STORE_GUARD_VERSION, at: 0, ok: true, count: 1 } });
   const { fetchPage, calls } = server(aitest(2));
   await guardStore({ fetchPage, state: fresh, now: STORE_GUARD_TTL + 1 });
   assert.deepEqual(calls, [1]);
+});
+
+test('DEPL store guard / cache cũ không version hoặc khác version phải đọc lại mọi trang', async () => {
+  const now = 1_000_000;
+  for (const old of [
+    { at: now, ok: true, count: 50 },
+    { version: 1, at: now, ok: true, count: 50 },
+    { version: STORE_GUARD_VERSION, at: now + 60_000, ok: true, count: 50 },
+    { version: STORE_GUARD_VERSION, ok: true, count: 50 },
+    { at: now, ok: false, bad: ['cũ'] },
+  ]) {
+    const list = [...aitest(50), { id: 9, fullName: 'Trần Thị Thật' }];
+    const { fetchPage, calls } = server(list);
+    const state = memoryState({ storeGuard: old });
+    await assert.rejects(guardStore({ fetchPage, state, now }), /Trần Thị Thật/, JSON.stringify(old));
+    assert.deepEqual(calls, [1, 2]);
+    assert.equal(state.store.storeGuard.version, STORE_GUARD_VERSION);
+    assert.equal(state.store.storeGuard.ok, false);
+  }
+  const { fetchPage, calls } = server(aitest(60));
+  const state = memoryState({ storeGuard: { at: now, ok: true, count: 50 } });
+  assert.equal((await guardStore({ fetchPage, state, now })).count, 60);
+  assert.deepEqual(calls, [1, 2]);
 });

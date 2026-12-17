@@ -361,7 +361,7 @@ test('DEPL-I13 Xoá chương trình chờ duyệt / bị từ chối', { tag: '@
     if (await box.count()) await box.fill('AITEST dọn dữ liệu test');
     await ok.click();
     await ui.settle(page, 2000);
-    const gone = !(await api.programRaw(draft.id)).body?.data;
+    const gone = !(await api.exists(draft.id));
     if (gone) state.addProgram({ id: draft.id, status: 'Đã xoá (I13)', cleaned: true });
     reason += gone ? '; đã xoá' : '; chưa xoá được';
   }

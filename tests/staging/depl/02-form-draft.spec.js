@@ -770,7 +770,7 @@ test('DEPL-I11 Xoá nháp', { tag: '@depl' }, async ({ as, verdict }) => {
   expect(response.url()).toContain(`id=${b02.id}`);
   // B02 cố ý tạo bản nháp trùng tên (b02_dup) để chứng minh lỗi, nên không so cả danh sách theo tên (lượt 17/12 còn đúng
   // bản trùng đó). Kiểm theo id: getbyid không còn dữ liệu và danh sách theo tên không còn id đã xoá.
-  expect((await api.programRaw(b02.id)).body?.data ?? null, 'getbyid sau khi xoá').toBeNull();
+  expect(await api.exists(b02.id), 'getbyid sau khi xoá').toBe(false);
   const left = await api.paging(b02.name);
   expect(left.map(x => x.id)).not.toContain(b02.id);
   const dup = state.get('b02_dup');

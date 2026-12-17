@@ -102,7 +102,7 @@ test('DEPL-E16 [API] Duyệt sai lượt hoặc không phải người duyệt',
   if (after.status !== 1) {
     state.set('std2Breach', true);
     verdict.fail(`DUYET1 (người duyệt vòng 1) gửi changestatus?status=3 → ${r2.status} ${JSON.stringify(r2.body).slice(0, 120)}; chương trình chuyển trạng thái ${after.status} (3 = Đã ban hành), bỏ qua vòng 2 ADMIN. Đối chứng NGOAI approve → ${r1.status} ${JSON.stringify(r1.body).slice(0, 120)}.`);
-    await api.remove(d.id);
+    await api.remove(d.id); // ném lỗi nếu chưa xác nhận đã xoá
     state.addProgram({ id: d.id, status: 'Đã xoá ngay (E16)', cleaned: true });
     return;
   }
