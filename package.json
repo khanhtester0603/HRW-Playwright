@@ -5,6 +5,7 @@
   "name": "hrw-playwright",
   "scripts": {
     "bug:report": "node scripts/bug-bot/report.js",
+    "bug:log": "node scripts/bug-bot/plan.js",
     "test": "playwright test --project=staging --grep-invert \"@zuizui|@lnd|@shift|@announcement|@persistent\"",
     "test:smoke": "playwright test --project=staging --grep @smoke",
     "test:report": "playwright show-report",
