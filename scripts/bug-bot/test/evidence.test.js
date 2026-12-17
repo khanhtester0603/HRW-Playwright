@@ -125,6 +125,8 @@ test('evidence / Verify redaction in the saved PNG and skip unsafe frames', asyn
     '<input value="eyJfake.payload.signature">',
     '<input value="abcdefghijklmnopqrstuvwxyz0123456789ABCD">',
     '<select name=token><option>fake</option></select>',
+    '<select><option value=1>nv@example.com</option></select>',
+    '<select><option>Public</option><option label="nv@example.com" value=2>Other</option></select>',
     '<div contenteditable>fake</div>',
     '<div role=textbox>fake</div>',
     '<div data-sensitive>fake</div>',
@@ -156,13 +158,26 @@ test('evidence / Verify redaction in the saved PNG and skip unsafe frames', asyn
     ['<style>div::after{content:"token=fake"}</style><div></div>', 'sensitive-text'],
     ['<div data-private style="display:contents">fake</div>', 'unsafe-element'],
     ['<div id=host></div><script>host.attachShadow({mode:"open"}).innerHTML="fake"</script>', 'unsafe-element'],
+    ['<div id=host></div><script>host.attachShadow({mode:"closed"}).innerHTML="Bearer fake"</script>', 'unsafe-element'],
     ['<secret-box></secret-box>', 'unsafe-element'],
     ['<canvas></canvas>', 'unsafe-element'],
   ]) {
     assert.equal((await run(html)).screenshotSkipped, reason);
     assert.ok(!fs.existsSync(info.outputPath('step-' + index + '.png')));
   }
+  const context = page.context();
+  const openSession = context.newCDPSession;
+  context.newCDPSession = async () => { throw Error('fake private details'); };
+  assert.equal((await run('<input name=token>')).screenshotSkipped, 'capture-error');
+  assert.equal(await page.locator('[data-bot-mask]').count(), 0);
+  context.newCDPSession = openSession;
   const screenshot = page.screenshot.bind(page);
+  page.screenshot = async options => {
+    await page.locator('#host').evaluate(el => el.attachShadow({ mode: 'closed' }).textContent = 'Bearer fake');
+    return screenshot(options);
+  };
+  assert.equal((await run('<div id=host></div>')).screenshotSkipped, 'unsafe-element');
+  assert.ok(!fs.existsSync(info.outputPath('step-' + index + '.png')));
   page.screenshot = async options => {
     await page.fill('input', 'Bearer fake');
     return screenshot(options);

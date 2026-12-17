@@ -3,8 +3,25 @@ const { sanitize, safeUrl } = require('./sanitize');
 
 const authentication = /login|sign[ -]?in|account|auth|verif|recover|reset|password|otp|đăng nhập|xác (minh|thực)|khôi phục|mật khẩu/i;
 
-// Runs in the page. Keep field contents in this context, even when checking for
-// edits between inspection and capture.
+// Web APIs cannot distinguish a closed root on an ordinary div from no root.
+// Keep the Chromium snapshot transient and ignore browser-owned native controls.
+async function hasAuthorShadowRoot(page) {
+  const session = await page.context().newCDPSession(page);
+  try {
+    const { root } = await session.send('DOM.getDocument', { depth: -1, pierce: true });
+    const pending = [root];
+    while (pending.length) {
+      const node = pending.pop();
+      if (node.shadowRoots?.some(shadow => shadow.shadowRootType !== 'user-agent')) return true;
+      for (const child of node.children || []) pending.push(child);
+    }
+    return false;
+  } finally {
+    await session.detach();
+  }
+}
+
+// Compare field values in the page to detect edits during capture.
 function prepareMasks(authenticationSource) {
   const credential = /token|cookie|authorization|bearer\b|basic\s+\S{8,}|password|passwd|secret|api[-_ ]?key|session[-_ ]?id|_hid|eyJ[\w-]+\.[\w-]+\.[\w-]+|[\w-]{40,}/iu;
   const personal = /[^\s@]+@[^\s@]+|(?<![\w-])(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\w)|\d{9,}/iu;
@@ -27,7 +44,9 @@ function prepareMasks(authenticationSource) {
     }
     if (el.matches('input, textarea, select')) {
       values.set(el, el.value);
-      if (sensitive(el.value) || sensitive(el.placeholder || '') ||
+      const sensitiveOption = el.matches('select') &&
+        [...el.options].some(option => sensitive(option.label) || sensitive(option.text));
+      if (sensitiveOption || sensitive(el.value) || sensitive(el.placeholder || '') ||
           ['name', 'id', 'autocomplete', 'aria-label', 'title'].some(attr => credential.test(el.getAttribute(attr) || ''))) {
         marked.add(el);
       }
@@ -73,6 +92,7 @@ async function capture(page, info, name, raw) {
   try {
     const skip = await guard.evaluate(state => state.skip);
     if (skip) return { skip };
+    if (await hasAuthorShadowRoot(page)) return { skip: 'unsafe-element' };
     bytes = await page.screenshot({
       timeout: 10_000,
       caret: 'initial',
@@ -80,6 +100,8 @@ async function capture(page, info, name, raw) {
       style: '[data-bot-mask] { opacity: 0 !important; transition: none !important; }',
       mask: [page.locator('[data-bot-mask]')],
     });
+    // Attaching a shadow root does not trigger the body's MutationObserver.
+    if (page.url() === raw && await hasAuthorShadowRoot(page)) return { skip: 'unsafe-element' };
   } finally {
     changed = await guard.evaluate(state => state.finish?.()).catch(() => true);
     await guard.dispose();
