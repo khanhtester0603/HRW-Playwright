@@ -79,8 +79,10 @@ async function main(argv, deps = {}) {
   const session = await (deps.openSession || openSession)(target)
   try {
     const {plan} = await prepare(args,session,target,deps)
-    const members = await session.api.listMembers(plan.dest.projectId)
-    const name = id => members.find(m => m.id === id)?.name || '—'
+    // Names come from the [DEV]/[QC] tasks themselves; member lists carry IDs only.
+    const roles = await Promise.all([plan.dest.devId, plan.dest.qcId].map(id =>
+      (async () => session.api.readTask(id))().catch(() => null)))
+    const name = id => roles.find(t => t?.assignToId === id)?.assignToName || '—'
     const file = path.join(path.dirname(args.report),'plan.json')
     const temp = file+'.'+randomUUID()
     try {

@@ -64,3 +64,31 @@ test('evidence / Thu bằng chứng đúng phiên', async t => {
     { type: 'case', description: 'TNB-1' }, { type: 'data', description: '[redacted]' },
   ]);
 });
+
+test('evidence / Che có chọn lọc, giữ chữ để QC đối chiếu', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'shots-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const info = { project: { name: 'local' }, testId: 'id', retry: 0, outputPath: name => path.join(dir, name), attach: async () => {} };
+  const step = createStepWithShot({ info: () => info, step: (_, fn) => fn() });
+  const page = await browser.newPage();
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body:
+    '<div id=ok>Lưu thành công</div><div id=mail>nv@example.com</div><div id=tel>0912 345 678</div><img id=pic src="data:,">' +
+    '<input id=title value="Tên task"><input id=phone value="0912345678"><input id=em type=email>' }));
+  await page.goto('http://local.test/form');
+  let masked;
+  const screenshot = page.screenshot.bind(page);
+  page.screenshot = async options => {
+    assert.equal(options.style, undefined);
+    masked = await options.mask[0].evaluateAll(list => list.map(e => e.id).filter(Boolean));
+    return screenshot(options);
+  };
+  const previous = process.env.HRW_STEP_SHOTS;
+  t.after(() => previous === undefined ? delete process.env.HRW_STEP_SHOTS : process.env.HRW_STEP_SHOTS = previous);
+  process.env.HRW_STEP_SHOTS = '1';
+  await step(page, 'Lưu', async () => {}, { role: 'qc' });
+  assert.deepEqual(masked.sort(), ['em', 'mail', 'phone', 'pic', 'tel']);
+  assert.equal(await page.locator('[data-bot-mask]').count(), 0);
+  assert.ok(fs.statSync(path.join(dir, 'step-1.png')).size);
+});

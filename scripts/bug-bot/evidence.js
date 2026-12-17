@@ -11,12 +11,29 @@ async function capture(page, info, name, raw) {
   if (await unsafe.count() || authentication.test(await page.locator('body').innerText({ timeout: 500 }))) return;
   if (page.url() !== raw) return;
 
-  // Hide free text and media as well as form values, including revealed passwords.
-  const bytes = await page.screenshot({
-    timeout: 2000,
-    mask: [page.locator('input, textarea, select, [contenteditable], [data-private], [data-sensitive], img, video, svg')],
-    style: '*, *::before, *::after { -webkit-text-fill-color: transparent !important; text-shadow: none !important; background-image: none !important; }',
-  });
+  // Keep labels, buttons, messages and ordinary field values readable for QC. Mask photos,
+  // email/phone/password fields and any text or value that looks like an email, phone or long ID.
+  const marker = 'data-bot-mask';
+  await page.evaluate(([attr, sources]) => {
+    const patterns = sources.map(s => new RegExp(s, 'iu'));
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (patterns.some(p => p.test(node.nodeValue))) node.parentElement?.setAttribute(attr, '');
+    }
+    // Field values stay visible (task titles live in inputs) unless they look personal.
+    for (const field of document.querySelectorAll('input, textarea')) {
+      if (patterns.some(p => p.test(field.value))) field.setAttribute(attr, '');
+    }
+  }, [marker, [String.raw`[^\s@]+@[^\s@]+\.[^\s@]+`, String.raw`(?<![\w-])(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\w)`, String.raw`\b\d{9,19}\b`]]);
+  let bytes;
+  try {
+    bytes = await page.screenshot({
+      timeout: 2000,
+      mask: [page.locator('input[type=email], input[type=tel], input[type=password], [data-private], [data-sensitive], img, video, [' + marker + ']')],
+    });
+  } finally {
+    await page.evaluate(attr => document.querySelectorAll('[' + attr + ']').forEach(e => e.removeAttribute(attr)), marker).catch(() => {});
+  }
   if (page.url() !== raw) return;
   const path = info.outputPath(name);
   try {

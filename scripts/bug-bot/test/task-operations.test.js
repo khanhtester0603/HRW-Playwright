@@ -50,7 +50,7 @@ test('readTask maps fields and closed state', async () => {
   const task = await api.readTask('t');
   assert.deepEqual({...task, content:undefined, images:undefined}, {id:'t', name:'[BUG] K – x', parentId:'q', projectId:'p',
     deleted:false, status:5, active:true, closed:true, priority:2, content:undefined, images:undefined,
-    creatorId:'1', assignToId:'2', approverId:'3', childCount:0});
+    creatorId:'1', assignToId:'2', assignToName:undefined, approverId:'3', childCount:0});
   assert.equal(task.content, canonical(md));
 });
 

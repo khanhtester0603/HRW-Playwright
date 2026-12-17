@@ -133,3 +133,13 @@ for (const operation of ['createTask','setApproverUserOfTask','upload','updateCo
     assert.doesNotMatch(JSON.stringify(saves),/secret/)
   })
 }
+
+test('description places severity before Data test', () => {
+  const {withSeverity} = require('../publish');
+  const md = '### Mô tả lỗi\n\nA\n\n### Kết quả thực tế\n\nB\n\n### Data test\n\n- NV';
+  const out = withSeverity(md, 'Major');
+  assert.ok(out.indexOf('### Kết quả thực tế') < out.indexOf('### Mức độ nghiêm trọng') &&
+    out.indexOf('### Mức độ nghiêm trọng') < out.indexOf('### Data test'));
+  assert.match(out, /### Mức độ nghiêm trọng\n\nMajor\n\n### Data test/);
+  assert.equal(withSeverity(md, undefined), md);
+});

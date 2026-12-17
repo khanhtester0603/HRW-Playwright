@@ -5,7 +5,7 @@ const {createHash} = require('node:crypto')
 const ORIGINS = ['https://tasks.zuizui.io', 'https://tasks.haraworks.vn']
 const PRIORITY = Object.freeze({Critical:1, High:2, Major:3, Minor:4})
 const FIELDS = 'id name parent_Id project_Id is_Deleted status active_Status priority content ' +
-  'created_By{id} assignTo{id} approverEntity{id user_Id} childs{totalCount}'
+  'created_By{id} assignTo{id name} approverEntity{id user_Id} childs{totalCount}'
 const ALT = /^bot-step-(\d+)-([0-9a-f]{64})$/
 const DONE = 5
 
@@ -49,7 +49,7 @@ function toHtml(markdown, inline = []) {
     if (image) {
       const found = inline.find(i => i.stepIndex === Number(image[1]))
       if (found) parts.push('<p><img src="' + escape(found.url) + '" alt="bot-step-' +
-        found.stepIndex + '-' + found.sha256 + '" style="max-width:100%"></p>')
+        found.stepIndex + '-' + found.sha256 + '" style="max-width:100%;max-height:480px"></p>')
       continue
     }
     const heading = /^###\s+(.+)$/.exec(line)
@@ -84,6 +84,7 @@ function task(row) {
     closed:typeof row.active_Status === 'boolean' ? !row.active_Status || row.status === DONE : undefined,
     priority:row.priority, content:text, images,
     creatorId:user(row.created_By?.id), assignToId:user(row.assignTo?.id),
+    assignToName:typeof row.assignTo?.name === 'string' ? row.assignTo.name : undefined,
     approverId:user(row.approverEntity?.user_Id), childCount:row.childs?.totalCount}
 }
 

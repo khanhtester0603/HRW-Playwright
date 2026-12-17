@@ -81,8 +81,17 @@ async function addImages(api, id, content, images) {
   }
 }
 
+// The Task description follows the QC template: severity sits right before Data test.
+function withSeverity(content, severity) {
+  if (!severity || typeof content !== 'string') return content
+  const section = '### Mức độ nghiêm trọng\n\n' + severity
+  const at = content.indexOf('### Data test')
+  return at < 0 ? content + '\n\n' + section : content.slice(0, at) + section + '\n\n' + content.slice(at)
+}
+
 async function publishOne(api, item, store) {
-  const {dest, key, runId, title, content, priority, action, matches} = item
+  const {dest, key, runId, title, priority, action, matches} = item
+  const content = withSeverity(item.content, item.severity)
   const children = await completeChildren(api, dest.qcId)
   const snapshot = children.map(t => t.id)
   const duplicates = children.filter(t => !t.deleted && t.name.startsWith('[BUG] ' + key + ' – '))
@@ -120,4 +129,4 @@ async function publishOne(api, item, store) {
   return save(await verify(api, created, store, step))
 }
 
-module.exports = { publishOne, reconcile }
+module.exports = { publishOne, reconcile, withSeverity }
