@@ -41,7 +41,7 @@ async function openFromList(page, path, taskName, pid, tab) {
 const drawerText = async page => clean(await ui.drawer(page).innerText());
 const completeBtn = page => ui.drawer(page).locator('.task-drawer-body__completed-btn');
 
-test('DEPL-F03 Chương trình tới người nhận sau ban hành', async ({ as, verdict }) => {
+test('DEPL-F03 Chương trình tới người nhận sau ban hành', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   for (const role of ['cht', 'nvch', 'canhan']) {
     const page = await as(role);
@@ -61,7 +61,7 @@ test('DEPL-F03 Chương trình tới người nhận sau ban hành', async ({ as
   }
 });
 
-test('DEPL-H09 Tab Tất cả liệt kê công việc chưa nộp', async ({ as, verdict }) => {
+test('DEPL-H09 Tab Tất cả liệt kê công việc chưa nộp', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('duyet1');
   await ui.openApprovalList(page, 'Tất cả');
@@ -73,7 +73,7 @@ test('DEPL-H09 Tab Tất cả liệt kê công việc chưa nộp', async ({ as,
   expect(text).toContain('Công việc chưa được đính kèm kết quả và đánh dấu hoàn thành');
 });
 
-test('DEPL-H01 Công việc cửa hàng tới đúng người thực hiện', async ({ as, verdict }) => {
+test('DEPL-H01 Công việc cửa hàng tới đúng người thực hiện', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const cht = await as('cht');
   const rows = await taskRows(cht, MY_STORE, 'AITEST DEPL CV', p.id);
@@ -86,7 +86,7 @@ test('DEPL-H01 Công việc cửa hàng tới đúng người thực hiện', as
   else verdict.note('NVCH không thấy công việc cửa hàng');
 });
 
-test('DEPL-G01 Công việc cá nhân hiện cho đúng người', async ({ as, verdict }) => {
+test('DEPL-G01 Công việc cá nhân hiện cho đúng người', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('canhan');
   const texts = (await (await taskRows(page, MY, 'AITEST DEPL CV', p.id)).allInnerTexts()).map(clean);
@@ -95,7 +95,7 @@ test('DEPL-G01 Công việc cá nhân hiện cho đúng người', async ({ as, 
   expect(await (await taskRows(nvch, MY, 'AITEST DEPL CV', p.id)).count()).toBe(0);
 });
 
-test('DEPL-A05 Người ngoài mở link chương trình đã ban hành', async ({ as, verdict }) => {
+test('DEPL-A05 Người ngoài mở link chương trình đã ban hành', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('ngoai');
   await ui.openProgram(page, p.id);
@@ -107,7 +107,7 @@ test('DEPL-A05 Người ngoài mở link chương trình đã ban hành', async 
   if (sees) verdict.cxn(`NGOAI (không thuộc cửa hàng, không là người nhận) xem được nội dung chương trình${canConfirm ? ' và có nút Xác nhận đã hiểu rõ' : ''} (Q11)`);
 });
 
-test('DEPL-A06 Người ngoài không thấy chương trình ở danh sách', async ({ as, verdict }) => {
+test('DEPL-A06 Người ngoài không thấy chương trình ở danh sách', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('ngoai');
   await ui.goto(page, '/deploy/doing');
@@ -117,7 +117,7 @@ test('DEPL-A06 Người ngoài không thấy chương trình ở danh sách', as
   expect(await (await taskRows(page, MY_STORE, 'AITEST DEPL CV', p.id, 'Tất cả')).count()).toBe(0);
 });
 
-test('chuẩn bị K01/K03: số liệu báo cáo trước khi hoàn thành', async ({ as }) => {
+test('chuẩn bị K01/K03: số liệu báo cáo trước khi hoàn thành', { tag: '@depl' }, async ({ as }) => {
   const p = state.get('std');
   test.skip(!p || !state.get('stdPublishedAt'), 'P-STD chưa ban hành');
   const page = await as('admin');
@@ -198,7 +198,7 @@ test('DEPL-F07 Thống kê đọc, hiểu theo nhóm cửa hàng', ids('DEPL-F07
   state.set('f07Done', true);
 });
 
-test('DEPL-F01 Chi tiết chương trình đã ban hành', async ({ as, verdict }) => {
+test('DEPL-F01 Chi tiết chương trình đã ban hành', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('canhan');
   await ui.openProgram(page, p.id);
@@ -211,7 +211,7 @@ test('DEPL-F01 Chi tiết chương trình đã ban hành', async ({ as, verdict 
   if (!bookmarks) verdict.cxn('Không thấy dấu bookmark ở công việc của CANHAN');
 });
 
-test('DEPL-F10 Bình luận', async ({ as, verdict }) => {
+test('DEPL-F10 Bình luận', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const nvch = await as('nvch');
   await ui.openProgram(nvch, p.id);
@@ -230,7 +230,7 @@ test('DEPL-F10 Bình luận', async ({ as, verdict }) => {
   verdict.cxn(`Bình luận hiện cho CHT; nhắc tên ${mentioned ? 'đã chọn được' : 'không bật danh sách gợi ý'}; trả lời/thích và thông báo nhắc tên chưa kiểm tự động`);
 });
 
-test('DEPL-F11 Liên hệ hỗ trợ', async ({ as, verdict }) => {
+test('DEPL-F11 Liên hệ hỗ trợ', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   await ui.openProgram(page, p.id);
@@ -241,7 +241,7 @@ test('DEPL-F11 Liên hệ hỗ trợ', async ({ as, verdict }) => {
   if (!/\d{9,}/.test(block.replace(/\s/g, ''))) verdict.cxn('Khung Liên hệ hỗ trợ không có SĐT');
 });
 
-test('DEPL-G08 Người khác mở công việc cá nhân', async ({ as, verdict }) => {
+test('DEPL-G08 Người khác mở công việc cá nhân', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const canhan = await as('canhan');
   const href = await openFromList(canhan, MY, TASKS.cv1, p.id);
@@ -254,7 +254,7 @@ test('DEPL-G08 Người khác mở công việc cá nhân', async ({ as, verdict
   if (btn) verdict.cxn('NVCH thấy nút Đánh dấu hoàn thành ở công việc cá nhân của CANHAN');
 });
 
-test('DEPL-G03 Hoàn thành công việc "nhấn nút"', async ({ as, verdict }) => {
+test('DEPL-G03 Hoàn thành công việc "nhấn nút"', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('canhan');
   await openFromList(page, MY, TASKS.cv1, p.id);
@@ -269,7 +269,7 @@ test('DEPL-G03 Hoàn thành công việc "nhấn nút"', async ({ as, verdict })
   await expect(done.filter({ hasText: TASKS.cv1 })).toHaveCount(1);
 });
 
-test('DEPL-G09 [API] Hoàn thành hộ người khác', async ({ as, verdict }) => {
+test('DEPL-G09 [API] Hoàn thành hộ người khác', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const g03 = need(verdict, state.get('g03Request'), 'request G03');
   const canhan = await as('canhan');
@@ -297,7 +297,7 @@ test('DEPL-G09 [API] Hoàn thành hộ người khác', async ({ as, verdict }) 
   }
 });
 
-test('DEPL-G04 Hoàn thành công việc "yêu cầu file"', async ({ as, verdict }) => {
+test('DEPL-G04 Hoàn thành công việc "yêu cầu file"', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   if (state.get('g09Breach')) verdict.skip('CV2 đã bị hoàn thành hộ ở G09');
   const page = await as('canhan');
@@ -351,7 +351,7 @@ test('DEPL-G05 Hoàn thành công việc cha qua việc con', ids('DEPL-G05', 'D
   expect(text).toMatch(/Đã hoàn thành|ĐÃ HOÀN THÀNH|HOÀN THÀNH 2\/2/);
 });
 
-test('DEPL-G07 Lịch sử cập nhật kết quả', async ({ as, verdict }) => {
+test('DEPL-G07 Lịch sử cập nhật kết quả', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const href = need(verdict, state.get(`href:${TASKS.cv1}`), 'link CV1');
   for (const role of ['canhan', 'admin']) {
@@ -366,7 +366,7 @@ test('DEPL-G07 Lịch sử cập nhật kết quả', async ({ as, verdict }) =>
   }
 });
 
-test('DEPL-G10 Tiến độ cá nhân phía người tạo', async ({ as, verdict }) => {
+test('DEPL-G10 Tiến độ cá nhân phía người tạo', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   await ui.openProgram(page, p.id);
@@ -377,7 +377,7 @@ test('DEPL-G10 Tiến độ cá nhân phía người tạo', async ({ as, verdic
   expect(text).not.toMatch(/HOÀN THÀNH 1\/2/);
 });
 
-test('DEPL-H02 Hoàn thành công việc cửa hàng "nhấn nút"', async ({ as, verdict }) => {
+test('DEPL-H02 Hoàn thành công việc cửa hàng "nhấn nút"', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const cht = await as('cht');
   await openFromList(cht, MY_STORE, TASKS.cv4, p.id);
@@ -396,7 +396,7 @@ test('DEPL-H02 Hoàn thành công việc cửa hàng "nhấn nút"', async ({ as
   expect(text).toMatch(/HOÀN THÀNH 1\/1/);
 });
 
-test('DEPL-H03 Nộp kết quả cần duyệt', async ({ as, verdict }) => {
+test('DEPL-H03 Nộp kết quả cần duyệt', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const cht = await as('cht');
   await openFromList(cht, MY_STORE, TASKS.cv5, p.id);
@@ -416,7 +416,7 @@ test('DEPL-H03 Nộp kết quả cần duyệt', async ({ as, verdict }) => {
   for (const t of [STORE.code, 'aitest_ketqua.png', 'AITEST nộp CV5', ROLES.cht.name]) await verdict.check(() => expect(text).toContain(t), `Dòng chờ duyệt thiếu "${t}"`);
 });
 
-test('DEPL-H08 Sửa kết quả khi đang chờ duyệt', async ({ as, verdict }) => {
+test('DEPL-H08 Sửa kết quả khi đang chờ duyệt', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const ctx = await programContext(await as.api('admin'));
   const cht = await as('cht');
@@ -439,7 +439,7 @@ test('DEPL-H08 Sửa kết quả khi đang chờ duyệt', async ({ as, verdict 
   expect(text).toMatch(/AITEST sửa CV5|aitest_ketqua\.txt/);
 });
 
-test('DEPL-H10 Xem chi tiết kết quả các cửa hàng', async ({ as, verdict }) => {
+test('DEPL-H10 Xem chi tiết kết quả các cửa hàng', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   await ui.openProgram(page, p.id);
@@ -460,7 +460,7 @@ test('DEPL-H10 Xem chi tiết kết quả các cửa hàng', async ({ as, verdic
   }
 });
 
-test('DEPL-H11 [API] Người không phải người duyệt không duyệt được', async ({ as, verdict }) => {
+test('DEPL-H11 [API] Người không phải người duyệt không duyệt được', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   // Lấy mẫu request duyệt của DUYET1 nhưng chặn không gửi (route abort), rồi CANHAN/NGOAI gửi lại.
   const d = await as('duyet1');
@@ -495,7 +495,7 @@ test('DEPL-H11 [API] Người không phải người duyệt không duyệt đư
   }
 });
 
-test('DEPL-H04 Duyệt hoàn thành kết quả', async ({ as, verdict }) => {
+test('DEPL-H04 Duyệt hoàn thành kết quả', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   if (state.get('h11Breach')) verdict.skip('CV5 đã bị duyệt bởi người ngoài ở H11');
   const d = await as('duyet1');
@@ -516,7 +516,7 @@ test('DEPL-H04 Duyệt hoàn thành kết quả', async ({ as, verdict }) => {
   await expect(ui.drawer(admin)).toContainText(/1\/1 cửa hàng đã hoàn thành/, { timeout: 20_000 });
 });
 
-test('DEPL-H07 Công việc file + không bắt buộc duyệt', async ({ as, verdict }) => {
+test('DEPL-H07 Công việc file + không bắt buộc duyệt', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const cht = await as('cht');
   await openFromList(cht, MY_STORE, TASKS.cv6, p.id);
@@ -530,7 +530,7 @@ test('DEPL-H07 Công việc file + không bắt buộc duyệt', async ({ as, ve
 
 // ---------- J. Danh sách, bộ lọc ----------
 
-test('DEPL-J02 Bộ lọc và tìm kiếm danh sách chương trình', async ({ as, verdict }) => {
+test('DEPL-J02 Bộ lọc và tìm kiếm danh sách chương trình', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('cht');
   await ui.goto(page, '/deploy/doing');
@@ -561,7 +561,7 @@ test('DEPL-J02 Bộ lọc và tìm kiếm danh sách chương trình', async ({ 
   verdict.note(results.join('; '));
 });
 
-test('DEPL-J03 Khung Công việc hôm nay / sắp tới', async ({ as, verdict }) => {
+test('DEPL-J03 Khung Công việc hôm nay / sắp tới', { tag: '@depl' }, async ({ as, verdict }) => {
   std(verdict);
   const page = await as('canhan');
   await ui.goto(page, '/deploy/doing');
@@ -622,7 +622,7 @@ test('DEPL-J04 Bộ lọc mặc định Công việc của tôi', ids('DEPL-J04'
   if (state.get('long')) state.set('j04Defaults', q);
 });
 
-test('DEPL-J07 Cửa hàng của tôi', async ({ as, verdict }) => {
+test('DEPL-J07 Cửa hàng của tôi', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('cht');
   const rows = await taskRows(page, MY_STORE, TASKS.cv5, p.id, 'Tất cả');
@@ -633,7 +633,7 @@ test('DEPL-J07 Cửa hàng của tôi', async ({ as, verdict }) => {
   expect(texts[0]).toContain(STORE.code);
 });
 
-test('DEPL-J08 Chương trình đã tạo', async ({ as, verdict }) => {
+test('DEPL-J08 Chương trình đã tạo', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   const api = await as.api('admin');
@@ -679,7 +679,7 @@ test('DEPL-J08 Chương trình đã tạo', async ({ as, verdict }) => {
   }
 });
 
-test('DEPL-J09 Bộ lọc Công việc cần duyệt', async ({ as, verdict }) => {
+test('DEPL-J09 Bộ lọc Công việc cần duyệt', { tag: '@depl' }, async ({ as, verdict }) => {
   std(verdict);
   const ctx = await programContext(await as.api('admin'));
   const page = await as('duyet1');
@@ -702,7 +702,7 @@ test('DEPL-J09 Bộ lọc Công việc cần duyệt', async ({ as, verdict }) =
 
 // ---------- K. Báo cáo ----------
 
-test('DEPL-K01 Báo cáo theo chương trình', async ({ as, verdict }) => {
+test('DEPL-K01 Báo cáo theo chương trình', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   const before = state.get('k01Before') || '';
@@ -716,7 +716,7 @@ test('DEPL-K01 Báo cáo theo chương trình', async ({ as, verdict }) => {
   await verdict.check(() => expect(after).toMatch(/\b6\b/), 'Số công việc khác 6 (không tính giai đoạn/việc con)');
 });
 
-test('DEPL-K02 Báo cáo theo công việc', async ({ as, verdict }) => {
+test('DEPL-K02 Báo cáo theo công việc', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   await ui.goto(page, '/deploy/report/implemented-task');
@@ -741,7 +741,7 @@ test('DEPL-K02 Báo cáo theo công việc', async ({ as, verdict }) => {
   }
 });
 
-test('DEPL-K03 Báo cáo theo cửa hàng', async ({ as, verdict }) => {
+test('DEPL-K03 Báo cáo theo cửa hàng', { tag: '@depl' }, async ({ as, verdict }) => {
   std(verdict);
   const page = await as('admin');
   const before = state.get('k03Before') || '';
@@ -752,7 +752,7 @@ test('DEPL-K03 Báo cáo theo cửa hàng', async ({ as, verdict }) => {
   verdict.cxn('Báo cáo cộng mọi chương trình của DP-AITEST-1 trong khoảng thời gian; đối chiếu số tuyệt đối cần người xem (ghi trước/sau ở ghi chú)');
 });
 
-test('DEPL-K04 Báo cáo theo cửa hàng phía nhân viên', async ({ as, verdict }) => {
+test('DEPL-K04 Báo cáo theo cửa hàng phía nhân viên', { tag: '@depl' }, async ({ as, verdict }) => {
   std(verdict);
   const cht = await as('cht');
   const row = await storeReportRow(cht);

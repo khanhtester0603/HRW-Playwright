@@ -73,7 +73,7 @@ test('DEPL-B02 Lưu nháp chỉ với tên', ids('DEPL-B02', 'DEPL-C11'), async 
   }, admin);
 });
 
-test('DEPL-B03 Điều kiện mở khoá Lưu nháp và Tạo', async ({ as, verdict }) => {
+test('DEPL-B03 Điều kiện mở khoá Lưu nháp và Tạo', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   await ui.openCreate(page);
   const steps = [];
@@ -119,7 +119,7 @@ test('DEPL-B03 Điều kiện mở khoá Lưu nháp và Tạo', async ({ as, ver
   await ui.form.cancelButton(page).click();
 });
 
-test('DEPL-B04 Chọn đúng một cửa hàng DP-AITEST-1', async ({ as, verdict }) => {
+test('DEPL-B04 Chọn đúng một cửa hàng DP-AITEST-1', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   await ui.openCreate(page);
   const r = await ui.selectOnlyStore(page);
@@ -131,7 +131,7 @@ test('DEPL-B04 Chọn đúng một cửa hàng DP-AITEST-1', async ({ as, verdic
   verdict.note(`Tổng cửa hàng hệ thống N=${n}`);
 });
 
-test('DEPL-B05 Hộp chọn cửa hàng: lọc và chọn hàng loạt', async ({ as, verdict }) => {
+test('DEPL-B05 Hộp chọn cửa hàng: lọc và chọn hàng loạt', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   await ui.openCreate(page);
   await (await ui.channelCheckbox(page, 'Cửa hàng')).check({ force: true });
@@ -173,7 +173,7 @@ test('DEPL-B05 Hộp chọn cửa hàng: lọc và chọn hàng loạt', async (
   await ui.form.cancelButton(page).click();
 });
 
-test('DEPL-B07 Chương trình chỉ có kênh khác Cửa hàng', async ({ as, verdict }) => {
+test('DEPL-B07 Chương trình chỉ có kênh khác Cửa hàng', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   await ui.openCreate(page);
   await ui.form.name(page).fill(programName('B07'));
@@ -195,7 +195,7 @@ test('DEPL-B07 Chương trình chỉ có kênh khác Cửa hàng', async ({ as, 
   expect(saved.request.departmentIds || []).toHaveLength(0);
 });
 
-test('DEPL-B08 Thêm, xoá vòng duyệt', async ({ as }) => {
+test('DEPL-B08 Thêm, xoá vòng duyệt', { tag: '@depl' }, async ({ as }) => {
   const page = await as('admin');
   await ui.openCreate(page);
   const info = ui.form.info(page);
@@ -223,7 +223,7 @@ test('DEPL-B08 Thêm, xoá vòng duyệt', async ({ as }) => {
   await ui.form.cancelButton(page).click();
 });
 
-test('DEPL-B09 Cùng một người ở nhiều vòng, người tạo tự duyệt', async ({ as, verdict }) => {
+test('DEPL-B09 Cùng một người ở nhiều vòng, người tạo tự duyệt', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   await ui.openCreate(page);
   await ui.form.name(page).fill(programName('B09'));
@@ -242,7 +242,7 @@ test('DEPL-B09 Cùng một người ở nhiều vòng, người tạo tự duy�
   verdict.cxn('Form cho phép cùng ADMIN ở 2 vòng và người tạo tự duyệt (như khảo sát); cần BA xác nhận có muốn chặn');
 });
 
-test('DEPL-B10 Người hỗ trợ để trống tự điền người tạo', async ({ as, verdict }) => {
+test('DEPL-B10 Người hỗ trợ để trống tự điền người tạo', { tag: '@depl' }, async ({ as, verdict }) => {
   const b02 = need(verdict, state.get('b02'), 'nháp B02');
   const page = await as('admin');
   const api = await as.api('admin');
@@ -253,7 +253,7 @@ test('DEPL-B10 Người hỗ trợ để trống tự điền người tạo', a
   verdict.note('Khung "Liên hệ hỗ trợ" sau ban hành kiểm ở DEPL-F11');
 });
 
-test('DEPL-B13 Nội dung định dạng và file đính kèm', async ({ as, verdict }) => {
+test('DEPL-B13 Nội dung định dạng và file đính kèm', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   const api = await as.api('admin');
   await ui.openCreate(page);
@@ -286,7 +286,7 @@ test('DEPL-B13 Nội dung định dạng và file đính kèm', async ({ as, ver
   verdict.note('Phần "mở chi tiết sau gửi duyệt" không chạy riêng (nháp B13 không gửi duyệt để tránh thông báo thêm)');
 });
 
-test('DEPL-B14 Tên và nội dung có ký tự đặc biệt / XSS', async ({ as }) => {
+test('DEPL-B14 Tên và nội dung có ký tự đặc biệt / XSS', { tag: '@depl' }, async ({ as }) => {
   const page = await as('admin');
   const name = programName(`B14 <script>alert(1)</script> "&'`);
   await ui.openCreate(page);
@@ -305,7 +305,7 @@ test('DEPL-B14 Tên và nội dung có ký tự đặc biệt / XSS', async ({ a
   expect(as.dialogs.filter(d => /alert|confirm|prompt/.test(d))).toEqual([]);
 });
 
-test('DEPL-B16 Hủy form không tạo bản ghi', async ({ as }) => {
+test('DEPL-B16 Hủy form không tạo bản ghi', { tag: '@depl' }, async ({ as }) => {
   const page = await as('admin');
   const api = await as.api('admin');
   const calls = [];
@@ -319,7 +319,7 @@ test('DEPL-B16 Hủy form không tạo bản ghi', async ({ as }) => {
   expect(await api.paging(programName('B16'))).toEqual([]);
 });
 
-test('DEPL-B17 Thời gian kết thúc trước thời gian bắt đầu', async ({ as, verdict }) => {
+test('DEPL-B17 Thời gian kết thúc trước thời gian bắt đầu', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   await ui.openCreate(page);
   await ui.pickProgramDate(page, 'start', vnDay(5));
@@ -340,7 +340,7 @@ test('DEPL-B17 Thời gian kết thúc trước thời gian bắt đầu', async
   await page.keyboard.press('Escape');
 });
 
-test('DEPL-B18 Giờ mặc định và "Thêm thời gian"', async ({ as, verdict }) => {
+test('DEPL-B18 Giờ mặc định và "Thêm thời gian"', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   const api = await as.api('admin');
   await ui.openCreate(page);
@@ -453,7 +453,7 @@ test('DEPL-C01 Thêm giai đoạn và công việc, đánh số chung', ids('DEP
   expect(p.items.find(i => i.name === 'AITEST DEPL CV1 nhấn nút').assigns[0].assignToUserId).toBe(ROLES.canhan.haraId);
 });
 
-test('DEPL-C03 Triển khai cho các cửa hàng', async ({ as }) => {
+test('DEPL-C03 Triển khai cho các cửa hàng', { tag: '@depl' }, async ({ as }) => {
   const page = await as('admin');
   const r = await formWithStore(page, null);
   const n = Number(r.before.match(/\/(\d+)/)[1]);
@@ -501,7 +501,7 @@ test('DEPL-C06 Tùy chỉnh người duyệt kết quả', ids('DEPL-C06', 'DEPL
   verdict.cxn(`C07: lưu được (storeApproveType=${cv7.storeApproveType}); người duyệt thực tế của DP-AITEST-1 chưa xác định (Q8)`, 'DEPL-C07');
 });
 
-test('DEPL-C09 Nhân bản, xoá, đổi thứ tự công việc', async ({ as, verdict }) => {
+test('DEPL-C09 Nhân bản, xoá, đổi thứ tự công việc', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   const api = await as.api('admin');
   await ui.openCreate(page);
@@ -538,7 +538,7 @@ test('DEPL-C09 Nhân bản, xoá, đổi thứ tự công việc', async ({ as, 
   await expect(ui.form.taskList(page)).toContainText(/AITEST DEPL CV2 C09[\s\S]*AITEST DEPL CV1 C09/);
 });
 
-test('DEPL-C12 Đổi cửa hàng sau khi đã có công việc cửa hàng', async ({ as, verdict }) => {
+test('DEPL-C12 Đổi cửa hàng sau khi đã có công việc cửa hàng', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   const r = await formWithStore(page, 'C12');
   const n = Number(r.before.match(/\/(\d+)/)[1]);
@@ -601,7 +601,7 @@ async function chooseFile(dialog, file) {
   return (await dialog.textContent()).replace(/\s+/g, ' ');
 }
 
-test('DEPL-D03 Danh mục cửa hàng khi đã chọn DP-AITEST-1', async ({ as }) => {
+test('DEPL-D03 Danh mục cửa hàng khi đã chọn DP-AITEST-1', { tag: '@depl' }, async ({ as }) => {
   const page = await as('admin');
   await formWithStore(page, null);
   const dialog = await openImport(page);
@@ -726,7 +726,7 @@ test('DEPL-D09 Vượt 500 dòng', ids('DEPL-D09', 'DEPL-D10', 'DEPL-D11', 'DEPL
   await closeImport(dialog);
 });
 
-test('DEPL-D13 Nhập công việc cửa hàng khi chưa chọn cửa hàng', async ({ as, verdict }) => {
+test('DEPL-D13 Nhập công việc cửa hàng khi chưa chọn cửa hàng', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   await ui.openCreate(page);
   const dialog = await openImport(page);
@@ -738,14 +738,14 @@ test('DEPL-D13 Nhập công việc cửa hàng khi chưa chọn cửa hàng', as
   await closeImport(dialog);
 });
 
-test('DEPL-F02 Mở chi tiết của nháp', async ({ as, verdict }) => {
+test('DEPL-F02 Mở chi tiết của nháp', { tag: '@depl' }, async ({ as, verdict }) => {
   const b02 = need(verdict, state.get('b02'), 'nháp B02');
   const page = await as('admin');
   await ui.goto(page, `/deploy/doing/detail/${b02.id}`);
   await expect(page).toHaveURL(new RegExp(`/deploy/create/${b02.id}$`), { timeout: 20_000 });
 });
 
-test('DEPL-I11 Xoá nháp', async ({ as, verdict }) => {
+test('DEPL-I11 Xoá nháp', { tag: '@depl' }, async ({ as, verdict }) => {
   const b02 = need(verdict, state.get('b02'), 'nháp B02');
   const page = await as('admin');
   const api = await as.api('admin');
@@ -764,7 +764,7 @@ test('DEPL-I11 Xoá nháp', async ({ as, verdict }) => {
   state.addProgram({ id: b02.id, status: 'Đã xoá (I11)', cleaned: true });
 });
 
-test('DEPL-M01 Thời gian chương trình trong quá khứ (bộ chọn ngày)', async ({ as, verdict }) => {
+test('DEPL-M01 Thời gian chương trình trong quá khứ (bộ chọn ngày)', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   await ui.openCreate(page);
   await ui.form.info(page).locator('.box-time-start .hrv-date-time-picker-container').click();
@@ -775,7 +775,7 @@ test('DEPL-M01 Thời gian chương trình trong quá khứ (bộ chọn ngày)'
   await page.keyboard.press('Escape');
 });
 
-test('DEPL-M02 Công việc ngoài thời gian chương trình', async ({ as, verdict }) => {
+test('DEPL-M02 Công việc ngoài thời gian chương trình', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   const api = await as.api('admin');
   // Nháp hôm nay → +10, CV hạn -2 và +20 (dựng qua API), rồi bấm Tạo trên form.

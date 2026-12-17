@@ -6,12 +6,12 @@ const { xlsxSheets } = require('../../../fixtures/depl/depl-xlsx');
 const { sidebar, paths } = require('../../../environments/staging/pages/DEPL');
 
 // DEPL nhóm 1 – chỉ đọc: A01–A04, B01, B15, D01, D02, L01–L03 (+ bước dọn rác lượt cũ, test data mục 5.6).
-// Chạy: npx playwright test --project=staging tests/staging/depl --workers=1 (xem README phần DEPL).
+// Chạy: DEPL_ALLOW_WRITE=1 npm run test:depl (xem README phần DEPL).
 
 test.describe.configure({ mode: 'default', timeout: 240_000 });
 test.use({ actionTimeout: 20_000, navigationTimeout: 45_000 });
 
-test('DEPL-00 chuẩn bị: dọn lượt cũ > 1 ngày, đọc cấu hình', async ({ as, verdict }) => {
+test('DEPL-00 chuẩn bị: dọn lượt cũ > 1 ngày, đọc cấu hình', { tag: '@depl' }, async ({ as, verdict }) => {
   const api = await as.api('admin');
   const ctx = await programContext(api);
   verdict.note(`RUN ${RUN}; lọc hạn mặc định ${ctx.filterFrom} ngày trước → ${ctx.filterTo} ngày tới; isAllowEditResultJob=${ctx.allowEditResult}`);
@@ -29,7 +29,7 @@ test('DEPL-00 chuẩn bị: dọn lượt cũ > 1 ngày, đọc cấu hình', as
   }
 });
 
-test('DEPL-A01 Admin vào module và thấy đủ menu', async ({ as }) => {
+test('DEPL-A01 Admin vào module và thấy đủ menu', { tag: '@depl' }, async ({ as }) => {
   const page = await as('admin');
   await ui.goto(page, '/deploy');
   await expect(page).toHaveURL(/\/deploy\/doing/);
@@ -44,7 +44,7 @@ test('DEPL-A01 Admin vào module và thấy đủ menu', async ({ as }) => {
 
 const EMPLOYEES = ['cht', 'nvch', 'canhan', 'duyet1', 'ngoai'];
 
-test('DEPL-A02 Nhân viên thường chỉ thấy menu giới hạn', async ({ as }) => {
+test('DEPL-A02 Nhân viên thường chỉ thấy menu giới hạn', { tag: '@depl' }, async ({ as }) => {
   for (const role of EMPLOYEES) {
     const page = await as(role);
     await ui.goto(page, '/deploy/doing');
@@ -57,7 +57,7 @@ test('DEPL-A02 Nhân viên thường chỉ thấy menu giới hạn', async ({ a
   }
 });
 
-test('DEPL-A03 Nhân viên mở thẳng URL trang quản lý', async ({ as, verdict }) => {
+test('DEPL-A03 Nhân viên mở thẳng URL trang quản lý', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('cht');
   await ui.goto(page, '/deploy/create');
   await expect(page).toHaveURL(/\/deploy\/doing/, { timeout: 20_000 });
@@ -74,7 +74,7 @@ test('DEPL-A03 Nhân viên mở thẳng URL trang quản lý', async ({ as, verd
   }
 });
 
-test('DEPL-A04 [API] Nhân viên không có quyền quản lý', async ({ as, verdict }) => {
+test('DEPL-A04 [API] Nhân viên không có quyền quản lý', { tag: '@depl' }, async ({ as, verdict }) => {
   const admin = await as.api('admin');
   const cht = await as.api('cht');
   expect((await admin.checkPermission()).success).toBe(true);
@@ -85,7 +85,7 @@ test('DEPL-A04 [API] Nhân viên không có quyền quản lý', async ({ as, ve
   else verdict.note(`pagingsetting CHT: ${list.status}, ${(list.body.data || []).length} dòng`);
 });
 
-test('DEPL-B01 Form tạo hiển thị đủ trường và mặc định', async ({ as }) => {
+test('DEPL-B01 Form tạo hiển thị đủ trường và mặc định', { tag: '@depl' }, async ({ as }) => {
   const page = await as('admin');
   const api = await as.api('admin');
   const setting = await api.setting();
@@ -105,7 +105,7 @@ test('DEPL-B01 Form tạo hiển thị đủ trường và mặc định', async
   expect(await ui.form.createLooksDisabled(page)).toBe(true);
 });
 
-test('DEPL-B15 Tên loại chương trình nhất quán', async ({ as, verdict }) => {
+test('DEPL-B15 Tên loại chương trình nhất quán', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   const api = await as.api('admin');
   const shown = (await api.types()).filter(t => String(t.isShow) === 'True').map(t => t.name);
@@ -123,7 +123,7 @@ test('DEPL-B15 Tên loại chương trình nhất quán', async ({ as, verdict }
   else verdict.cxn('Form ghi "Chương trình thu cũ - đổi mới", bộ lọc ở /deploy/doing ghi "Thu cũ - đổi mới" (Q13)');
 });
 
-test('DEPL-D01 Hộp nhập và file mẫu', async ({ as, verdict }) => {
+test('DEPL-D01 Hộp nhập và file mẫu', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   await ui.openCreate(page);
   await ui.form.taskList(page).getByText('Nhập từ file', { exact: true }).click();
@@ -144,13 +144,13 @@ test('DEPL-D01 Hộp nhập và file mẫu', async ({ as, verdict }) => {
   verdict.note(`Danh mục cửa hàng (form trống): ${sheets.stores.join(' | ').slice(0, 200)}`);
 });
 
-test('DEPL-D02 Danh mục cửa hàng khi chưa chọn cửa hàng', async ({ verdict }) => {
+test('DEPL-D02 Danh mục cửa hàng khi chưa chọn cửa hàng', { tag: '@depl' }, async ({ verdict }) => {
   const stores = state.get('templateNoStore');
   if (!stores) verdict.skip('D01 chưa tải được file mẫu');
   expect(stores.join(' ')).toContain('Chương trình chưa chọn cửa hàng');
 });
 
-test('DEPL-L01 Trang cấu hình hiển thị khớp API', async ({ as, verdict }) => {
+test('DEPL-L01 Trang cấu hình hiển thị khớp API', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   const api = await as.api('admin');
   const [system, types, channels, priorities] = await Promise.all([api.systemSetting(), api.types(), api.channels(), api.priorities()]);
@@ -174,7 +174,7 @@ test('DEPL-L01 Trang cấu hình hiển thị khớp API', async ({ as, verdict 
   if (missing.length) verdict.cxn(`Trang cấu hình không hiện: ${missing.join('; ')}`);
 });
 
-test('DEPL-L02 Form tạo dùng vị trí thực hiện mặc định', async ({ as }) => {
+test('DEPL-L02 Form tạo dùng vị trí thực hiện mặc định', { tag: '@depl' }, async ({ as }) => {
   const page = await as('admin');
   await ui.openCreate(page);
   const badges = (await ui.form.info(page).locator('.deploy-config-jobtitle .hrv-badges').allInnerTexts()).map(t => t.trim()).sort();
@@ -187,7 +187,7 @@ test('DEPL-L02 Form tạo dùng vị trí thực hiện mặc định', async ({
   }
 });
 
-test('DEPL-L03 Form tạo chỉ hiện loại và kênh đang bật', async ({ as }) => {
+test('DEPL-L03 Form tạo chỉ hiện loại và kênh đang bật', { tag: '@depl' }, async ({ as }) => {
   const page = await as('admin');
   const api = await as.api('admin');
   const channels = await api.channels();

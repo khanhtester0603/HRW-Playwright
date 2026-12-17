@@ -1,4 +1,4 @@
-const { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, rmSync } = require('node:fs');
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { parseEnv } = require('node:util');
 const { join, resolve } = require('node:path');
 const { test: base, expect } = require('../platform-test');
@@ -8,15 +8,15 @@ const { DEPL_ORIGIN, RUN, ROLES } = require('./depl-data');
 const { deployApi } = require('./depl-api');
 const { DEPL_BUGS } = require('./depl-bugs');
 const { bugAnnotations } = require('../checklist');
+const { cachedAuth, secureLegacy } = require('./auth-cache');
 
 // Bộ test DEPL chạy tuần tự (1 worker) qua nhiều file. Trạng thái lượt chạy (id chương trình, id công việc…)
 // và kết quả từng case ghi ra .depl-run/<RUN>/ để case sau đọc lại kể cả khi worker khởi động lại sau lỗi,
 // và để chạy lại một phần với cùng DEPL_RUN.
 const RUN_DIR = resolve(__dirname, '../../.depl-run', RUN);
-const AUTH_DIR = join(RUN_DIR, '.auth');
 const STATE_FILE = join(RUN_DIR, 'state.json');
 const RESULTS_FILE = join(RUN_DIR, 'results.json');
-mkdirSync(AUTH_DIR, { recursive: true });
+mkdirSync(RUN_DIR, { recursive: true });
 
 const readJson = (file, fallback) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return fallback; } };
 const writeJson = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2));
@@ -66,7 +66,7 @@ function accountFor(role) {
   };
 }
 
-async function loginRole(browser, role, file) {
+async function loginRole(browser, role) {
   const account = accountFor(role);
   if (!account.username || !account.password) throw new Error(`Thiếu tài khoản cho vai trò DEPL "${role}". Xem test data mục 1.`);
   const context = await browser.newContext();
@@ -75,18 +75,15 @@ async function loginRole(browser, role, file) {
     await login(page, account);
     await page.goto(`${DEPL_ORIGIN}/deploy`);
     await expect(page).toHaveURL(/\/deploy\//, { timeout: 30_000 });
-    await context.storageState({ path: file });
+    return await context.storageState();
   } finally {
     await context.close();
   }
 }
 
 // Phiên đăng nhập theo vai trò dùng lại trong cả lượt (tối đa 60 phút).
-async function authFile(browser, role) {
-  const file = join(AUTH_DIR, `${role}.json`);
-  if (existsSync(file) && Date.now() - statSync(file).mtimeMs < 60 * 60_000) return file;
-  await loginRole(browser, role, file).catch(() => loginRole(browser, role, file));
-  return file;
+function authState(browser, role) {
+  return cachedAuth(RUN, role, () => loginRole(browser, role).catch(() => loginRole(browser, role)));
 }
 
 // Trang của form tạo có beforeunload: chấp nhận để điều hướng không bị huỷ. Dialog khác (alert XSS…) ghi lại rồi đóng.
@@ -108,7 +105,7 @@ const test = base.extend({
     const dialogs = [];
     const open = async role => {
       if (!contexts[role]) {
-        const context = await browser.newContext({ storageState: await authFile(browser, role), viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
+        const context = await browser.newContext({ storageState: await authState(browser, role), viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
         const page = await context.newPage();
         guardDialogs(page, dialogs);
         contexts[role] = { context, page };
@@ -123,10 +120,14 @@ const test = base.extend({
   },
   // QC: trước mỗi lượt đọc nhân viên DP-AITEST-1 qua HR API; có tên không phải "Nguyễn Văn AI…" thì dừng.
   // Kết quả giữ 30 phút trong state của lượt.
-  storeGuard: [async ({ browser }, use) => {
+  storeGuard: [async ({ browser }, use, testInfo) => {
+    if (process.env.DEPL_ALLOW_WRITE !== '1' || testInfo.config.workers !== 1) {
+      throw new Error('DEPL có ghi dữ liệu staging. Chạy DEPL_ALLOW_WRITE=1 npm run test:depl với một worker.');
+    }
+    secureLegacy(resolve(__dirname, '../../.depl-run'));
     const last = state.get('storeGuard');
     if (!last || Date.now() - last.at > 30 * 60_000) {
-      const context = await browser.newContext({ storageState: await authFile(browser, 'admin') });
+      const context = await browser.newContext({ storageState: await authState(browser, 'admin') });
       try {
         const page = await context.newPage();
         await page.goto('https://hr.zuizui.io/', { waitUntil: 'domcontentloaded' }).catch(() => {});
@@ -154,12 +155,18 @@ const test = base.extend({
     const ids = (testInfo.annotations.find(a => a.type === 'ids')?.description || testInfo.title.match(/^(DEPL-[A-Z]\d+)/)?.[1] || '')
       .split(',').map(s => s.trim()).filter(Boolean);
     const marks = {};
+    const failures = new Map();
     const notes = [];
     const v = {
       ids,
       note: text => notes.push(text),
       cxn: (text, id) => { for (const i of id ? [id] : ids) marks[i] = { status: STATUS.cxn, note: text }; notes.push(text); },
-      fail: (text, id) => { for (const i of id ? [id] : ids) marks[i] = { status: STATUS.fail, note: text }; },
+      fail: (text, id) => {
+        for (const key of id ? [id] : (ids.length ? ids : [null])) {
+          const previous = failures.get(key);
+          failures.set(key, previous ? previous + ' | ' + text : text);
+        }
+      },
       pass: (text, id) => { for (const i of id ? [id] : ids) marks[i] = { status: STATUS.pass, note: text }; },
       skip: text => { for (const i of ids) marks[i] = { status: STATUS.skip, note: text }; test.skip(true, text); },
       // Kiểm mềm cho kỳ vọng [CXN]/[NGHI LỖI]: sai thì đánh Cần xác nhận, không fail.
@@ -171,6 +178,12 @@ const test = base.extend({
       },
     };
     await use(v);
+    // Một kiểm tra đạt sau đó không được ghi đè lỗi đã phát hiện.
+    const marked = [...failures.keys()].filter(Boolean);
+    for (const id of marked) {
+      if (!ids.includes(id)) ids.push(id);
+      marks[id] = { status: STATUS.fail, note: failures.get(id) };
+    }
     const error = testInfo.error && String(testInfo.error.message || '').replace(/\u001b\[[0-9;]*m/g, '').split('\n').filter(Boolean).slice(0, 3).join(' ');
     for (const id of ids) {
       if (marks[id] && marks[id].status !== STATUS.pass) { results.set(id, marks[id].status, [marks[id].note, error].filter(Boolean).join(' | ')); continue; }
@@ -179,24 +192,18 @@ const test = base.extend({
       else results.set(id, STATUS.fail, error || testInfo.status);
     }
     // bug-bot chỉ đọc test failed/timedOut: case bị đánh Fail thì gắn thông tin bug và làm test thất bại.
-    const marked = ids.filter(id => marks[id]?.status === STATUS.fail);
     const failed = marked.length ? marked : (['failed', 'timedOut'].includes(testInfo.status) ? ids : []);
-    // Một case có thể được kiểm ở nhiều test (ví dụ H11 ở 04 và 06b): chỉ test đầu tiên trong lượt báo bug.
-    const reported = state.get('bugCases') || [];
-    const fresh = marked.filter(id => !reported.includes(id));
-    const bugId = failed.find(id => DEPL_BUGS[id] && !reported.includes(id)) || failed.find(id => !reported.includes(id));
-    if (bugId) {
-      testInfo.annotations.push(...bugAnnotations({ case: bugId, ...DEPL_BUGS[bugId] }));
-      state.set('bugCases', [...reported, bugId]);
-    }
-    if (fresh.length && testInfo.status === 'passed') {
-      throw new Error(fresh.map(id => `${id} Fail: ${marks[id].note}`).join(' | '));
+    // Mỗi lần thử có kết quả riêng. Bộ đọc JSON gom các test cùng case sau khi retry xong.
+    const bugId = failed.find(id => DEPL_BUGS[id]) || failed[0];
+    if (bugId) testInfo.annotations.push(...bugAnnotations({ case: bugId, ...DEPL_BUGS[bugId] }));
+    if (failures.size && testInfo.status === 'passed') {
+      throw new Error([...failures].map(([id, note]) => `${id || testInfo.title} Fail: ${note}`).join(' | '));
     }
   }, { auto: true }],
 });
 
 // Đánh dấu một test bao nhiêu ID case.
-const ids = (...list) => ({ annotation: { type: 'ids', description: list.join(',') } });
+const ids = (...list) => ({ tag: '@depl', annotation: { type: 'ids', description: list.join(',') } });
 
 // Lấy dữ liệu cần có từ lượt trước; nếu thiếu thì bỏ qua test (case phụ thuộc chưa tạo được dữ liệu).
 function need(verdict, value, what) {

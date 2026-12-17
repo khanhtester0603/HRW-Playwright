@@ -16,7 +16,7 @@ const clean = s => s.replace(/[ \t]+/g, ' ');
 const mainText = async page => clean(await page.locator('main').innerText());
 const MY_STORE = '/deploy/mydepartmenttask?is_my_dept_task_menu=true';
 
-test('DEPL-E02 Tạo thẳng không qua nháp', async ({ as, verdict }) => {
+test('DEPL-E02 Tạo thẳng không qua nháp', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   const api = await as.api('admin');
   await ui.openCreate(page);
@@ -40,7 +40,7 @@ test('DEPL-E02 Tạo thẳng không qua nháp', async ({ as, verdict }) => {
   expect((await api.program(id)).status).toBe(1);
 });
 
-test('DEPL-E14 Tự duyệt một vòng', async ({ as, verdict }) => {
+test('DEPL-E14 Tự duyệt một vòng', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = need(verdict, state.get('e02'), 'P-SELF từ E02');
   const page = await as('admin');
   const api = await as.api('admin');
@@ -51,7 +51,7 @@ test('DEPL-E14 Tự duyệt một vòng', async ({ as, verdict }) => {
   state.addProgram({ id: p.id, status: 'Đã ban hành' });
 });
 
-test('DEPL-E15 Cùng người ở 2 vòng', async ({ as, verdict }) => {
+test('DEPL-E15 Cùng người ở 2 vòng', { tag: '@depl' }, async ({ as, verdict }) => {
   const api = await as.api('admin');
   const page = await as('admin');
   const d = await createDraft(api, 'P-2SAME', '2SAME', 'same2');
@@ -67,7 +67,7 @@ test('DEPL-E15 Cùng người ở 2 vòng', async ({ as, verdict }) => {
   state.addProgram({ id: d.id, status: 'Đã ban hành' });
 });
 
-test('DEPL-E16 [API] Duyệt sai lượt hoặc không phải người duyệt', async ({ as, verdict }) => {
+test('DEPL-E16 [API] Duyệt sai lượt hoặc không phải người duyệt', { tag: '@depl' }, async ({ as, verdict }) => {
   const api = await as.api('admin');
   const admin = await as('admin');
   let d, round1;
@@ -109,7 +109,7 @@ test('DEPL-E16 [API] Duyệt sai lượt hoặc không phải người duyệt',
   if (r1ok || r2ok) verdict.cxn(`API trả 200 không lỗi (${r1ok ? 'NGOAI approve' : ''}${r1ok && r2ok ? ', ' : ''}${r2ok ? 'DUYET1 ban hành' : ''}) nhưng trạng thái không đổi`);
 });
 
-test('DEPL-E13 Từ chối ở vòng 2 sau khi vòng 1 đã duyệt', async ({ as, verdict }) => {
+test('DEPL-E13 Từ chối ở vòng 2 sau khi vòng 1 đã duyệt', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = need(verdict, state.get('std2'), 'P-STD thứ 2');
   if (state.get('std2Breach')) verdict.skip('Dừng chuỗi do E16');
   const api = await as.api('admin');
@@ -304,7 +304,7 @@ test('DEPL-H13 Không cập nhật kết quả khi chương trình đã kết th
   verdict.note('J01/H13 dùng P-ENDED cách A (đã hết hạn ngay khi ban hành); chưa kiểm việc chuyển trạng thái qua nửa đêm (cách B)');
 });
 
-test('DEPL-J06 Công việc ngoài khoảng hạn mặc định', async ({ as, verdict }) => {
+test('DEPL-J06 Công việc ngoài khoảng hạn mặc định', { tag: '@depl' }, async ({ as, verdict }) => {
   const api = await as.api('admin');
   const admin = await as('admin');
   const p = await createPublished(api, admin.context().request, 'P-LONG', 'LONG', 'long');

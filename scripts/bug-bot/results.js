@@ -78,6 +78,31 @@ async function evidence(root, result, project, testId) {
   return { steps, images };
 }
 
+// Group only explicit DEPL cases within a project/run. Keep a single coherent
+// set of steps from one attempt, preferring photos and then more steps.
+function groupDeplCases(bugs) {
+  const positions = new Map();
+  const grouped = [];
+  for (const bug of bugs) {
+    if (!bug.key.startsWith('DEPL-')) {
+      grouped.push(bug);
+      continue;
+    }
+    const index = positions.get(bug.key);
+    if (index === undefined) {
+      positions.set(bug.key, grouped.length);
+      grouped.push(bug);
+      continue;
+    }
+    const old = grouped[index];
+    if (bug.images.length > old.images.length ||
+        (bug.images.length === old.images.length && bug.steps.length > old.steps.length)) {
+      grouped[index] = bug;
+    }
+  }
+  return grouped;
+}
+
 async function readRun(dir, env) {
   const root = await fs.realpath(dir);
   const report = JSON.parse(await fs.readFile(path.join(root, 'results.json'), 'utf8'));
@@ -129,6 +154,7 @@ async function readRun(dir, env) {
       }
     }
   }
+  for (const run of runs.values()) run.bugs = groupDeplCases(run.bugs);
   return [...runs.values()];
 }
 

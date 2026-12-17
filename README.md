@@ -357,6 +357,20 @@ không bao giờ chạy nếu không chọn rõ `--project=production` (các l�
 của Test Script trước khi áp dụng tag. Project `production` tắt trace nhưng vẫn lưu ảnh
 chụp khi fail.
 
+## DEPL — Triển khai chương trình
+
+`npm test` chỉ chạy ba test giỏ hàng cục bộ. Để xem danh sách test DEPL mà không chạy staging, dùng `npm run test:depl -- --list --reporter=list`.
+
+**DEPL có thể tạo, ban hành và xoá dữ liệu thử trên staging.** Bộ này dùng tài khoản theo vai trò, chạy tuần tự và chia sẻ trạng thái giữa các file. Khi đã sẵn sàng ghi dữ liệu thử, dùng lệnh sau trên macOS.
+
+```sh
+DEPL_ALLOW_WRITE=1 npm run test:depl
+```
+
+Lệnh chọn tag `@depl` và dùng một worker. Fixture chặn trước khi đăng nhập nếu thiếu cờ hoặc dùng nhiều worker. Phiên đăng nhập được lưu trong thư mục tạm riêng của hệ điều hành với quyền 0700, file 0600 và thời hạn tối đa 60 phút. Các kết quả trong `.depl-run/` vẫn dùng được khi tiếp tục cùng `DEPL_RUN`.
+
+Mỗi lần thử ghi nhận kết quả riêng. Khi nhiều test cùng báo lỗi một mã DEPL, báo cáo BOT giữ một mục trong mỗi project và lượt chạy, ưu tiên lần có nhiều ảnh hơn rồi đến số bước. Số test thất bại có thể lớn hơn số bug.
+
 ## BOT ghi lỗi từ Playwright
 
 Có thể tạo báo cáo cục bộ. API Task thật đang bị vô hiệu hoá cho đến khi xác minh hợp đồng API. Các lệnh cần phiên Task bên dưới chỉ dùng sau khi hoàn tất xác minh.

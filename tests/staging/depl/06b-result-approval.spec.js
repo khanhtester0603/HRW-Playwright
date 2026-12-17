@@ -13,7 +13,7 @@ test.use({ actionTimeout: 20_000, navigationTimeout: 45_000 });
 
 const MY_STORE = '/deploy/mydepartmenttask?is_my_dept_task_menu=true';
 
-test('chuẩn bị: CHT nộp CV5 chờ DUYET1 duyệt', async ({ as }) => {
+test('chuẩn bị: CHT nộp CV5 chờ DUYET1 duyệt', { tag: '@depl' }, async ({ as }) => {
   const api = await as.api('admin');
   const admin = await as('admin');
   const p = await createPublished(api, admin.context().request, 'P-SELF', 'APPROVE', 'approve', {
@@ -31,7 +31,7 @@ test('chuẩn bị: CHT nộp CV5 chờ DUYET1 duyệt', async ({ as }) => {
   state.set('approveReady', true);
 });
 
-test('DEPL-H11 [API] Người không phải người duyệt không duyệt được', async ({ as, verdict }) => {
+test('DEPL-H11 [API] Người không phải người duyệt không duyệt được', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = need(verdict, state.get('approve'), 'chương trình APPROVE');
   if (!state.get('approveReady')) verdict.skip('CV5 chưa nộp');
   const d = await as('duyet1');
@@ -81,7 +81,7 @@ test('DEPL-H11 [API] Người không phải người duyệt không duyệt đư
   verdict.note(steps.join(' | '));
 });
 
-test('DEPL-H04 Duyệt hoàn thành kết quả', async ({ as, verdict }) => {
+test('DEPL-H04 Duyệt hoàn thành kết quả', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = need(verdict, state.get('approve'), 'chương trình APPROVE');
   if (state.get('approveBreach')) verdict.skip(`CV5 đã bị ${state.get('approveBreach')} duyệt ở H11`);
   const d = await as('duyet1');

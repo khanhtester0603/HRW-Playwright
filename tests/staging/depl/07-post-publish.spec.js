@@ -52,7 +52,7 @@ async function confirmUpdate(page, d) {
   return response;
 }
 
-test('DEPL-I01 Form sửa sau ban hành', async ({ as, verdict }) => {
+test('DEPL-I01 Form sửa sau ban hành', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   await openEdit(page, p.id);
@@ -71,7 +71,7 @@ test('DEPL-I01 Form sửa sau ban hành', async ({ as, verdict }) => {
   if (disabled < n || addRound) verdict.fail('Người duyệt còn sửa được sau ban hành');
 });
 
-test('DEPL-I04 Nội dung thông báo bắt buộc khi tick gửi', async ({ as, verdict }) => {
+test('DEPL-I04 Nội dung thông báo bắt buộc khi tick gửi', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   const role = { role: 'ADMIN' };
@@ -96,7 +96,7 @@ test('DEPL-I04 Nội dung thông báo bắt buộc khi tick gửi', async ({ as,
   await ui.form.cancelButton(page).click().catch(() => {});
 });
 
-test('DEPL-I02 Sửa và đánh dấu lại chưa đọc/hiểu', async ({ as, verdict }) => {
+test('DEPL-I02 Sửa và đánh dấu lại chưa đọc/hiểu', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   if (!state.get('f07Done')) verdict.skip('NVCH chưa xác nhận hiểu (F04/F07)');
   const page = await as('admin');
@@ -121,7 +121,7 @@ test('DEPL-I02 Sửa và đánh dấu lại chưa đọc/hiểu', async ({ as, v
   expect(await mainText(page)).toContain('đã chỉnh sửa và đánh dấu lại là chưa đọc/hiểu với tất cả mọi người');
 });
 
-test('DEPL-I03 Sửa không đánh dấu lại, không gửi thông báo', async ({ as, verdict }) => {
+test('DEPL-I03 Sửa không đánh dấu lại, không gửi thông báo', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const cht = await as('cht');
   await ui.openProgram(cht, p.id);
@@ -143,7 +143,7 @@ test('DEPL-I03 Sửa không đánh dấu lại, không gửi thông báo', async
   await expect(cht.locator('main')).toContainText('Bạn đã xác nhận hiểu rõ');
 });
 
-test('DEPL-I05 Thêm công việc sau ban hành', async ({ as, verdict }) => {
+test('DEPL-I05 Thêm công việc sau ban hành', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   await openEdit(page, p.id);
@@ -181,7 +181,7 @@ async function pickInDialog(page, dialog, day) {
   await ui.closePickers(page);
 }
 
-test('DEPL-I06 Điều chỉnh thời gian kết thúc', async ({ as, verdict }) => {
+test('DEPL-I06 Điều chỉnh thời gian kết thúc', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   const api = await as.api('admin');
@@ -213,7 +213,7 @@ test('DEPL-I06 Điều chỉnh thời gian kết thúc', async ({ as, verdict })
   verdict.note(`Số dòng lịch sử trước/sau: ${histBefore}/${(after.match(/đã /g) || []).length}`);
 });
 
-test('DEPL-I07 Kết thúc sớm hơn hạn công việc', async ({ as, verdict }) => {
+test('DEPL-I07 Kết thúc sớm hơn hạn công việc', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   const api = await as.api('admin');
@@ -259,7 +259,7 @@ async function startClone(page, id, withTime) {
   return newId;
 }
 
-test('DEPL-I08 Nhân bản không kèm thời gian', async ({ as, verdict }) => {
+test('DEPL-I08 Nhân bản không kèm thời gian', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   const api = await as.api('admin');
@@ -295,7 +295,7 @@ test('DEPL-I08 Nhân bản không kèm thời gian', async ({ as, verdict }) => 
   expect((await api.program(id)).name).toBe(programName('I08-clone'));
 });
 
-test('DEPL-I09 Nhân bản kèm thời gian', async ({ as, verdict }) => {
+test('DEPL-I09 Nhân bản kèm thời gian', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   const id = await startClone(page, p.id, true);
@@ -308,7 +308,7 @@ test('DEPL-I09 Nhân bản kèm thời gian', async ({ as, verdict }) => {
   verdict.note(`Bản nháp nhân bản (Hủy): ${id}`);
 });
 
-test('DEPL-I10 Nhân bản rồi thoát form', async ({ as, verdict }) => {
+test('DEPL-I10 Nhân bản rồi thoát form', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   const api = await as.api('admin');
@@ -321,7 +321,7 @@ test('DEPL-I10 Nhân bản rồi thoát form', async ({ as, verdict }) => {
   if (exists) verdict.cxn(`Hủy sau Nhân bản để lại bản nháp không tên ${id} trên server (Q5); sẽ xoá ở bước dọn`);
 });
 
-test('DEPL-I13 Xoá chương trình chờ duyệt / bị từ chối', async ({ as, verdict }) => {
+test('DEPL-I13 Xoá chương trình chờ duyệt / bị từ chối', { tag: '@depl' }, async ({ as, verdict }) => {
   const api = await as.api('admin');
   const page = await as('admin');
   const draft = await createDraft(api, 'P-SELF', 'I13', 'i13');
@@ -350,7 +350,7 @@ test('DEPL-I13 Xoá chương trình chờ duyệt / bị từ chối', async ({ 
   verdict.cxn(`Menu chờ duyệt: ${items.join(', ')}; ${canDelete ? reason : 'không có Xoá'}`);
 });
 
-test('DEPL-I14 Menu "…" theo vai trò', async ({ as, verdict }) => {
+test('DEPL-I14 Menu "…" theo vai trò', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const forbidden = ['Chỉnh sửa', 'Nhân bản', 'Điều chỉnh thời gian kết thúc', 'Xoá', 'Tải kết quả công việc CH'];
   const seen = [];
@@ -370,7 +370,7 @@ test('DEPL-I14 Menu "…" theo vai trò', async ({ as, verdict }) => {
   verdict.cxn(`Menu nhân viên: ${seen.join(' | ')}`);
 });
 
-test('DEPL-I15 Xuất dữ liệu công việc / Tải kết quả công việc CH', async ({ as, verdict }) => {
+test('DEPL-I15 Xuất dữ liệu công việc / Tải kết quả công việc CH', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   const out = [];
@@ -389,7 +389,7 @@ test('DEPL-I15 Xuất dữ liệu công việc / Tải kết quả công việc 
   verdict.cxn(out.join(' | '));
 });
 
-test('DEPL-F13 Thời điểm dòng "đã tạo chương trình"', async ({ as, verdict }) => {
+test('DEPL-F13 Thời điểm dòng "đã tạo chương trình"', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const times = need(verdict, state.get('stdTimes'), 'mốc thời gian E01');
   const page = await as('admin');

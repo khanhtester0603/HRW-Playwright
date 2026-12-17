@@ -14,7 +14,7 @@ const std = verdict => need(verdict, state.get('std'), 'P-STD');
 const mainText = async page => (await page.locator('main').innerText()).replace(/[ \t]+/g, ' ');
 const statusOf = async (api, id) => (await api.program(id)).status;
 
-test('DEPL-E01 Gửi duyệt từ nháp', async ({ as, verdict }) => {
+test('DEPL-E01 Gửi duyệt từ nháp', { tag: '@depl' }, async ({ as, verdict }) => {
   const api = await as.api('admin');
   const draftAt = Date.now();
   const draft = await createDraft(api, 'P-STD', 'STD', 'std');
@@ -60,7 +60,7 @@ test('DEPL-E04 Người duyệt vòng 1 thấy nút đúng', ids('DEPL-E04', 'DE
   expect(text).not.toMatch(/hiểu rõ/);
 });
 
-test('DEPL-E05 Người duyệt vòng 2 chưa tới lượt', async ({ as, verdict }) => {
+test('DEPL-E05 Người duyệt vòng 2 chưa tới lượt', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   await ui.openProgram(page, p.id);
@@ -73,7 +73,7 @@ test('DEPL-E05 Người duyệt vòng 2 chưa tới lượt', async ({ as, verdi
   if (!waiting.includes(ROLES.duyet1.name)) verdict.cxn(`Không ghi đang chờ ${ROLES.duyet1.name}: "${waiting}"`);
 });
 
-test('DEPL-E10 Người duyệt không phải admin tìm chương trình cần duyệt', async ({ as, verdict }) => {
+test('DEPL-E10 Người duyệt không phải admin tìm chương trình cần duyệt', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('duyet1');
   await ui.goto(page, '/deploy/doing');
@@ -92,7 +92,7 @@ test('DEPL-E10 Người duyệt không phải admin tìm chương trình cần d
   verdict.cxn(`DUYET1 ${hasApprovalPage ? 'có' : 'không có'} trang Chương trình tôi duyệt; chuông: ${notiText || 'không tìm được biểu tượng chuông'}; cách vào duyệt: link chi tiết /deploy/doing/detail/<id> (Q6)`);
 });
 
-test('DEPL-E07 Lý do từ chối vượt 300 ký tự', async ({ as, verdict }) => {
+test('DEPL-E07 Lý do từ chối vượt 300 ký tự', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('duyet1');
   const role = { role: 'DUYET1' };
@@ -117,7 +117,7 @@ test('DEPL-E07 Lý do từ chối vượt 300 ký tự', async ({ as, verdict })
   await expect(dialog).toBeHidden();
 });
 
-test('DEPL-E06 Từ chối ở vòng 1', async ({ as, verdict }) => {
+test('DEPL-E06 Từ chối ở vòng 1', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('duyet1');
   const api = await as.api('admin');
@@ -141,7 +141,7 @@ test('DEPL-E06 Từ chối ở vòng 1', async ({ as, verdict }) => {
   else verdict.note('Không thấy dòng ở trang đầu Chương trình đã tạo (danh sách dài)');
 });
 
-test('DEPL-E08 Chương trình bị từ chối ở Chương trình tôi duyệt', async ({ as, verdict }) => {
+test('DEPL-E08 Chương trình bị từ chối ở Chương trình tôi duyệt', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   await ui.goto(page, '/deploy/setting/approval');
@@ -157,7 +157,7 @@ test('DEPL-E08 Chương trình bị từ chối ở Chương trình tôi duyệt
   else verdict.cxn('Không hiện ở tab nào như khảo sát; cần BA xác nhận có nên hiện');
 });
 
-test('DEPL-E09 Sửa chương trình bị từ chối và gửi lại', async ({ as, verdict }) => {
+test('DEPL-E09 Sửa chương trình bị từ chối và gửi lại', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   const api = await as.api('admin');
@@ -192,7 +192,7 @@ test('DEPL-E09 Sửa chương trình bị từ chối và gửi lại', async ({
   expect(await mainText(page)).toContain('đã chỉnh sửa chương trình');
 });
 
-test('DEPL-E11 Duyệt vòng 1', async ({ as, verdict }) => {
+test('DEPL-E11 Duyệt vòng 1', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('duyet1');
   const api = await as.api('admin');
@@ -212,7 +212,7 @@ test('DEPL-E11 Duyệt vòng 1', async ({ as, verdict }) => {
   await expect(ui.detail.button(admin, 'Ban hành chương trình')).toBeVisible();
 });
 
-test('DEPL-E17 Chương trình tôi duyệt (admin)', async ({ as, verdict }) => {
+test('DEPL-E17 Chương trình tôi duyệt (admin)', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
   const page = await as('admin');
   await ui.goto(page, '/deploy/setting/approval');

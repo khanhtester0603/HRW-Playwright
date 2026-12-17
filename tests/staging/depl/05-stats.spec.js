@@ -24,7 +24,7 @@ async function confirmIfAsked(page) {
   return true;
 }
 
-test('DEPL-F08 Lượt đọc của người ngoài nhóm không bị tính', async ({ as, verdict }) => {
+test('DEPL-F08 Lượt đọc của người ngoài nhóm không bị tính', { tag: '@depl' }, async ({ as, verdict }) => {
   const api = await as.api('admin');
   const admin = await as('admin');
   // Dựng và ban hành qua API: ADMIN không mở chi tiết P-READ trước bước (1).
@@ -42,7 +42,7 @@ test('DEPL-F08 Lượt đọc của người ngoài nhóm không bị tính', as
   if (grew.length) verdict.cxn(`DUYET1 (ngoài nhóm) đọc làm tăng nhóm ${grew.join(', ')} (ứng viên bug)`);
 });
 
-test('DEPL-B12 Thêm người nhận thông báo cá nhân', async ({ as, verdict }) => {
+test('DEPL-B12 Thêm người nhận thông báo cá nhân', { tag: '@depl' }, async ({ as, verdict }) => {
   const api = await as.api('admin');
   const admin = await as('admin');
   let p;
@@ -83,7 +83,7 @@ test('DEPL-B12 Thêm người nhận thông báo cá nhân', async ({ as, verdic
   state.set('b12Stats', s2);
 });
 
-test('DEPL-F09 Tổng nhóm "Người nhận thông báo"', async ({ as, verdict }) => {
+test('DEPL-F09 Tổng nhóm "Người nhận thông báo"', { tag: '@depl' }, async ({ as, verdict }) => {
   const api = await as.api('admin');
   const rows = [];
   for (const [key, expected] of [['std', 0], ['read', 0], ['b12', 1]]) {
@@ -100,11 +100,11 @@ test('DEPL-F09 Tổng nhóm "Người nhận thông báo"', async ({ as, verdict
   if (off.length) verdict.cxn(`"Tất cả" nhóm Người nhận thông báo khác số người nhận đã thêm: ${off.map(r => `${r.key} ${r.all}≠${r.expected}`).join(', ')} (Q4)`);
 });
 
-test('DEPL-B06 Đối tượng nhận thông báo theo vị trí', async ({ verdict }) => {
+test('DEPL-B06 Đối tượng nhận thông báo theo vị trí', { tag: '@depl' }, async ({ verdict }) => {
   verdict.skip('Hộp "Thiết lập người nhận thông báo" → Tuỳ chỉnh: ô "Chọn vị trí công việc" không hiện danh sách khi gõ (thử 10/12), chưa dựng được P-STD chỉ Cửa hàng trưởng');
 });
 
-test('DEPL-B11 Thiết lập riêng vị trí thực hiện cho cửa hàng', async ({ as, verdict }) => {
+test('DEPL-B11 Thiết lập riêng vị trí thực hiện cho cửa hàng', { tag: '@depl' }, async ({ as, verdict }) => {
   const api = await as.api('admin');
   const admin = await as('admin');
   const extra = {

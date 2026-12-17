@@ -14,7 +14,7 @@ test.use({ actionTimeout: 20_000, navigationTimeout: 45_000 });
 const clean = s => s.replace(/[ \t]+/g, ' ');
 const mainText = async page => clean(await page.locator('main').innerText());
 
-test('DEPL-K06 Xuất dữ liệu báo cáo', async ({ as, verdict }) => {
+test('DEPL-K06 Xuất dữ liệu báo cáo', { tag: '@depl' }, async ({ as, verdict }) => {
   const page = await as('admin');
   const out = [];
   for (const path of ['/deploy/report/implemented-deploy', '/deploy/report/implemented-task']) {
@@ -40,7 +40,7 @@ test('DEPL-K06 Xuất dữ liệu báo cáo', async ({ as, verdict }) => {
   verdict.note(out.join(' | '));
 });
 
-test('DEPL-I12 Xoá chương trình đã ban hành', async ({ as, verdict }) => {
+test('DEPL-I12 Xoá chương trình đã ban hành', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = need(verdict, state.get('std'), 'P-STD');
   const api = await as.api('admin');
   const page = await as('admin');
@@ -71,7 +71,7 @@ test('DEPL-I12 Xoá chương trình đã ban hành', async ({ as, verdict }) => 
   }
 });
 
-test('DEPL-K05 Báo cáo sau khi xoá chương trình', async ({ as, verdict }) => {
+test('DEPL-K05 Báo cáo sau khi xoá chương trình', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = need(verdict, state.get('std'), 'P-STD');
   const page = await as('admin');
   await ui.goto(page, '/deploy/report/implemented-deploy');
@@ -89,7 +89,7 @@ test('DEPL-K05 Báo cáo sau khi xoá chương trình', async ({ as, verdict }) 
   verdict.note('Báo cáo theo cửa hàng là số tổng hợp, không có dòng theo chương trình');
 });
 
-test('dọn dữ liệu lượt (test data mục 5) và ghi mục 6', async ({ as }) => {
+test('dọn dữ liệu lượt (test data mục 5) và ghi mục 6', { tag: '@depl' }, async ({ as }) => {
   const api = await as.api('admin');
   const log = [];
   const s = state.get('programs') || [];
