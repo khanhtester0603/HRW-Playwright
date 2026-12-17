@@ -52,13 +52,14 @@ if (process.argv[2] === 'worker') {
     assert.equal(await run(f,'crash'),9)
     await assert.rejects(execute(f.args,f.deps),/QC/)
   })
-  test('timeout continues, preserving edits',async t=>{
-    const {args,deps} = await fixture(t,['A','B'])
+  test('edits stop later creates',async t=>{
+    const {args,deps,root} = await fixture(t,['A','B'])
     const {api} = deps.openSession()
     const create = api.createTask
     api.createTask = async()=>{await fs.writeFile(args.report,'edit');return create()}
     deps.syncStatus = ()=>fs.writeFile(args.report,'overwrite')
-    assert.deepEqual((await execute(args,deps)).map(x=>x.status),['unknown','unknown'])
+    await assert.rejects(execute(args,deps),/Report/)
+    assert.equal(await fs.readFile(path.join(root,'calls'),'utf8'),'1')
     assert.equal(await fs.readFile(args.report,'utf8'),'edit')
   })
   test('changed assignment stops before create',async t=>{
@@ -92,5 +93,35 @@ if (process.argv[2] !== 'worker') {
     await assert.rejects(execute(args,deps),{code:'ACCESS_LOST'})
     assert.equal(await fs.readFile(file,'utf8'),'replacement')
     assert.equal(await fs.readFile(path.join(root,'calls'),'utf8'),'1')
+  })
+}
+
+if (process.argv[2] !== 'worker') {
+  test('timeout alone allows the next bug',async t=>{
+    const {args,deps} = await fixture(t,['A','B'])
+    assert.deepEqual((await execute(args,deps)).map(x=>x.status),['unknown','unknown'])
+  })
+  test('a second destination cannot write the same run',async t=>{
+    const {args,deps,root} = await fixture(t)
+    const other = fake(root,['A'])
+    other.verifyTarget = ()=>({...dest,qcId:'other'})
+    const {plan} = await prepare(args,other.openSession(),{url:parent},other)
+    const file = path.join(root,'run','plan.json')
+    const open = deps.openSession
+    deps.openSession = async()=>{
+      await fs.writeFile(file,JSON.stringify(plan))
+      await assert.rejects(execute({...args,plan:digest(plan)},other),{code:'LOCKED'})
+      return open()
+    }
+    await execute(args,deps)
+  })
+  test('missing lock stops writes',async t=>{
+    const {args,deps,root} = await fixture(t)
+    deps.verifyTarget = async()=>{
+      await fs.unlink(path.join(root,'run','.bug-bot.lock'))
+      return dest
+    }
+    await assert.rejects(execute(args,deps),{code:'ACCESS_LOST'})
+    await assert.rejects(fs.access(path.join(root,'calls')))
   })
 }

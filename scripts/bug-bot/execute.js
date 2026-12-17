@@ -9,10 +9,7 @@ const {saveEntry,loadHistory} = require('./state')
 const {syncStatus} = require('./report')
 const {sanitize} = require('./sanitize')
 
-async function exclusive(root, dest, work) {
-  await fs.mkdir(root,{recursive:true,mode:0o700})
-  const id = digest([dest.origin,dest.orgId,dest.qcId].map(String))
-  const file = path.join(root,id+'.lock')
+async function exclusive(file,work) {
   const token = randomUUID()
   try {
     await fs.writeFile(file,token,{flag:'wx',mode:0o600,flush:true})
@@ -35,7 +32,13 @@ async function execute(args,deps={}) {
   if (args.yes !== true || digest(saved) !== args.plan) throw Error('Chưa duyệt kế hoạch.')
   const {dest} = saved
   const root = deps.lockDir || path.join(os.homedir(),'.hrw-bug-bot')
-  return exclusive(root,dest,async check=>{
+  await fs.mkdir(root,{recursive:true,mode:0o700})
+  const id = digest([dest.origin,dest.orgId,dest.qcId].map(String))
+  return exclusive(path.join(root,id+'.lock'),checkDest=>
+    exclusive(path.join(dir,'.bug-bot.lock'),checkRun=>
+      run(async()=>{ await checkDest(); await checkRun() })))
+
+  async function run(check) {
     const session = await (deps.openSession || openSession)(target)
     try {
       const {plan,items} = await prepare(args,session,target,deps)
@@ -43,19 +46,28 @@ async function execute(args,deps={}) {
       await check()
       await fs.writeFile(path.join(root,args.plan+'.used'),'',{flag:'wx',mode:0o600,flush:true})
       const history = ()=>(deps.loadHistory || loadHistory)(path.dirname(dir),dest)
+      let hash = plan.reportHash
+      async function checkReport() {
+        if (createHash('sha256').update(await fs.readFile(args.report)).digest('hex')!==hash)
+          throw Error('Report đã thay đổi.')
+      }
       const store = {async save(entry) {
         await check()
+        if (entry.status === 'creating') await checkReport()
         await (deps.saveEntry || saveEntry)(dir,entry)
       }}
       const api = new Proxy(session.api,{get(obj,key) {
         if (typeof obj[key] !== 'function') return obj[key]
         return async (...params)=>{
           await check()
+          if (key === 'createTask') {
+            try { await checkReport() }
+            catch (error) { throw Object.assign(error,{code:'ACCESS_LOST'}) }
+          }
           return obj[key](...params)
         }
       }})
       const results = []
-      let hash = plan.reportHash
       for (const item of items) {
         await check()
         const entries = await history()
@@ -80,18 +92,17 @@ async function execute(args,deps={}) {
           .map(e=>({...e,time:e.updatedAt && new Date(e.updatedAt).toISOString(),error:e.step}))
         if (hash && rows.length) {
           try {
-            if (createHash('sha256').update(await fs.readFile(args.report)).digest('hex')!==hash)
-              throw Error('Report đã thay đổi.')
-            hash = await (deps.syncStatus || syncStatus)(args.report,rows,hash)
+            await checkReport()
+            hash = await (deps.syncStatus || syncStatus)(args.report,rows,hash) ?? hash
           } catch {
-            hash = null
+            await checkReport()
             console.warn('Chưa đồng bộ Markdown. Kiểm tra state và chạy thử lại.')
           }
         }
       }
       return results
     } finally { await session.close() }
-  })
+  }
 }
 
 module.exports = {execute}
