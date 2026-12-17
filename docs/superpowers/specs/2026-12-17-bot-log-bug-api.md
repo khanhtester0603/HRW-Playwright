@@ -56,3 +56,43 @@ Kiểm tra bằng hai tài khoản staging (`ZUIZUI` mặc định và `ZUIZUI_N
 - Trên `/task/me/<id>`, task tạo bằng `createTask` + `assignTo_Id` **hiển thị đúng "Người thực hiện"**, dù `assignToEntity = null`. Nhận định "người thực hiện trống trên UI" chỉ đúng với giao diện cũ, không phải lỗi cần xử lý.
 - Giao diện thật có nhóm "Thông tin công việc" (Khách hàng, Ứng dụng, Nền tảng, Phân loại, Nguyên nhân, mã đề xuất/bản phát…) mà giao diện cũ không có. Chưa xác định BOT có phải điền nhóm này không.
 - Từ nay mọi kiểm chứng UI của BOT dùng `/task/me/<id>`.
+
+## A02–A05 — Kiểm chứng ghi trên sandbox (17/12/2026)
+
+QC cho phép tạo sandbox `AITEST BOT-A sandbox` (`6b238667eb26056109ba7b48`, Test 3) bằng tài khoản `ZUIZUI` mặc định. Đã xoá 11 task con sau khi kiểm chứng; giữ task cha sandbox. Kiểm chứng UI dùng giao diện `/task/me/<id>`. QC xác nhận BOT không điền nhóm "Thông tin công việc".
+
+### A02 — Trạng thái
+
+| Hạng mục | Kết quả |
+|---|---|
+| `changeStatus(id, status, reason, noteReason)` | Chọn trên UI ra: **0 = Mới, 1 = Đang thực hiện, 2 = Tạm ngưng, 5 = Hoàn thành**. Server nhận cả 3, 4, 6, 7 không báo lỗi; 6, 7 không có nhãn trên UI. 3/4 nhiều khả năng là chờ duyệt/từ chối (theo bộ lọc URL), chưa xác minh. |
+| Đóng task | `updateActiveStatusOfTask(taskId, isActive:false)` → `active_Status=false`, UI "Đã đóng". `status` giữ nguyên. |
+| Xoá | `deleteTask` → `is_Deleted=true`, `active_Status=false`. Không xuất hiện trong `getSubTaskById` (cả `is_get_all` true/false); `childs.totalCount` không tính task đã xoá. |
+| `is_get_all:false` | Chỉ trả task con đang mở (`active_Status=true`). Chống trùng phải dùng `true`. |
+| **Kế thừa trạng thái mở/đóng** | Task con tạo dưới task cha đã đóng luôn có `active_Status=false`, kể cả khi truyền `active_Status:true` hoặc tạo bằng UI. Task cấp cao nhất trong Test 3 (dự án `active_Status=false`) cũng bị đóng ngay. → BOT phải **dừng nếu task [QC] đang đóng**, và đọc lại `active_Status` sau khi tạo. |
+
+### A03 — Độ ưu tiên
+
+| `setPriority` | Dropdown (giao diện cũ) | Panel `/task/me` |
+|---|---|---|
+| 1 | Ưu tiên 1 | Cờ đỏ |
+| 2 | Ưu tiên Cao | Cờ đỏ (không phân biệt được với 1) |
+| 3 | Ưu tiên | Cờ vàng |
+| 4 | Không ưu tiên | Cờ xám |
+
+Server nhận 0 và 5 không báo lỗi (0 hiện như 4, 5 hiện như 1). Ánh xạ Critical→1, High→2, Major→3, Minor→4 dùng được; trên panel Critical và High trông giống nhau.
+
+### A04 — Mô tả và ảnh
+
+| Hạng mục | Kết quả |
+|---|---|
+| Lưu mô tả | `updateTaskContent(id, content)`; `content` là HTML (SunEditor). `createTask` nhận luôn `content` HTML. |
+| Định dạng | `<p>`, `<strong>`, `<a>`, `<ul>`, `<ol>` hiển thị đúng. `<ol start="2">` bị bỏ qua → đánh số bước bằng chữ trong `<p>`. |
+| Upload | `POST https://<tasks origin>/file/upload_multi` (không có `/call/ta_api`), multipart trường `files`. Phản hồi `[{name, file:{name,url,ext,size}}]`. URL CDN đọc được từ trang (200, `image/png`). |
+| Ảnh nội tuyến | `<img src="<file.url>">` trong `content` được lưu nguyên và hiển thị đúng trên panel (đã kiểm chứng bằng ảnh chụp màn hình thật). |
+| Giới hạn upload | 5 MB và 15 MB thành công; 30 MB bị ngắt kết nối (`Failed to fetch`). Giới hạn nằm giữa 15 và 30 MB → BOT nén hoặc từ chối ảnh > 15 MB. |
+| Lưu ý | Ô bình luận cũng là SunEditor; bấm Enter trong đó gửi bình luận (`createComment`). BOT không thao tác UI soạn thảo. |
+
+### A05 — Chống trùng phía server
+
+2 lệnh `createTask` song song cùng payload + 1 lệnh tuần tự → 3 task khác ID. Server **không chống trùng** và không có idempotency key. BOT phải tự khoá và kiểm tra trùng trước khi tạo (đã có trong `state.json`/khoá theo đích).

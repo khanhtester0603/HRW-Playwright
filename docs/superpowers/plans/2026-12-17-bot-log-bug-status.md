@@ -59,10 +59,10 @@ Lần thử này xác nhận đường ghi qua API và file đính kèm. Cần k
 ### A. Xác minh các API còn thiếu trên staging
 
 - [x] A01 — Xác định nguồn user ID và org ID của phiên, đối chiếu với cấu hình BOT và danh sách thành viên. Kiểm tra ý nghĩa của `project.active_Status=false` trên Test 3. *Kết quả: dùng `document.user.Id`/`OrgId` trên trang app Task; `active_Status` của project không phải tín hiệu quyền ghi.*
-- [ ] A02 — Đối chiếu trạng thái mở, hoàn thành, đóng và xoá với UI. Kiểm tra phân trang, tổng số task con và cách xử lý trạng thái lạ.
-- [ ] A03 — Xác minh đủ bốn mức Critical, High, Major và Minor. Priority 4 mới chỉ được kiểm tra khả năng lưu giá trị.
-- [ ] A04 — Kiểm chứng định dạng mô tả, ảnh nội tuyến, giới hạn upload và cách đọc lại ảnh.
-- [ ] A05 — Kiểm tra hỗ trợ idempotency key, lỗi GraphQL trong HTTP 200 và dấu hiệu phiên hết hạn. *Đã xong phần chỉ đọc (401 `authorization`, 302 `/Account/Login`, lỗi `Field` trong HTTP 200). Còn idempotency, cần ghi.*
+- [x] A02 — Đối chiếu trạng thái mở, hoàn thành, đóng và xoá với UI. *0/1/2/5 = Mới/Đang thực hiện/Tạm ngưng/Hoàn thành; task con kế thừa trạng thái đóng của cha → dừng nếu [QC] đóng. Phân trang với tập lớn chưa kiểm.*
+- [x] A03 — Xác minh đủ bốn mức Critical, High, Major và Minor. *1–4 lưu và hiển thị đúng; trên panel 1 và 2 cùng cờ đỏ.*
+- [x] A04 — Kiểm chứng định dạng mô tả, ảnh nội tuyến, giới hạn upload và cách đọc lại ảnh. *HTML qua `updateTaskContent`/`createTask.content`; ảnh nội tuyến hiển thị được; giới hạn upload 15–30 MB.*
+- [x] A05 — Kiểm tra hỗ trợ idempotency key, lỗi GraphQL trong HTTP 200 và dấu hiệu phiên hết hạn. *Đã xong phần chỉ đọc (401 `authorization`, 302 `/Account/Login`, lỗi `Field` trong HTTP 200). Server không chống trùng, không có idempotency key.*
 - [ ] A06 — Cập nhật tài liệu API và mẫu dữ liệu giả. Loại bỏ cookie, token, thông tin cá nhân và URL ký.
 
 **Điều kiện hoàn thành** — Có căn cứ xác minh đúng phiên, phân loại trạng thái và dựng payload. Chức năng chưa xác minh tiếp tục bị chặn.
