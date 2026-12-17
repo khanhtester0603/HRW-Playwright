@@ -73,8 +73,18 @@ async function selectOnlyStore(page, code = STORE.code) {
   const box = await channelCheckbox(page, 'Cửa hàng');
   if (!(await box.isChecked())) await box.check({ force: true });
   const count = form.storeCount(page);
+  const loaded = /\/\s*[1-9]\d*\s+cửa hàng$/;
   await expect(count).toBeVisible();
-  await expect(count).toHaveText(/\/\s*[1-9]\d*\s+cửa hàng$/, { timeout: 60_000 });
+  // Tổng cửa hàng tải từ API; lượt 17/12 (C03, C12) có lúc dừng ở "0/0 cửa hàng" trong khi B04, C06 cùng lượt tải được.
+  // Bỏ tick rồi tick lại kênh Cửa hàng (tối đa 2 lần) trước khi kết luận; vẫn yêu cầu tổng > 0.
+  for (let i = 0; i < 2; i++) {
+    if (await expect(count).toHaveText(loaded, { timeout: 20_000 }).then(() => true, () => false)) break;
+    await box.uncheck({ force: true });
+    await settle(page, 800);
+    await box.check({ force: true });
+    await expect(count).toBeVisible();
+  }
+  await expect(count).toHaveText(loaded, { timeout: 60_000 });
   const before = (await count.innerText()).trim();
   await count.click();
   const dialog = modal(page, 'Chọn cửa hàng áp dụng');
@@ -126,8 +136,22 @@ async function addRound(page, code) {
 const taskCards = page => form.taskList(page).locator('.depl-task-list__droppable').first().locator(':scope > div > .line-criterion-wrapper');
 const taskFooter = page => form.taskList(page).locator('.depl-task-list-footer').last();
 
+// Thẻ mới thêm tự mở; thẻ đã thu gọn (sau khi mở thẻ khác) không mở bằng một cú bấm ở (60,20) (C09 lượt 10/12 và 17/12).
+// Thử lần lượt vài điểm bấm không trúng nút chức năng (xoá/nhân bản nằm ở .function-dragdrop-right), dừng khi có is-edit.
 async function openCard(page, card) {
-  if (!/is-edit/.test(await card.getAttribute('class') || '')) await card.click({ position: { x: 60, y: 20 } });
+  const opened = timeout => expect(card).toHaveClass(/is-edit/, { timeout }).then(() => true, () => false);
+  if (!(await opened(500))) {
+    const attempts = [
+      () => card.click({ position: { x: 60, y: 20 } }),
+      () => card.locator(':scope > .task-line-container').first().click({ position: { x: 120, y: 12 } }),
+      () => card.locator(':scope > .task-line-container').getByText(/\S/).first().click(),
+      async () => { await card.focus(); await page.keyboard.press('Enter'); },
+    ];
+    for (const attempt of attempts) {
+      await attempt().catch(() => {});
+      if (await opened(3000)) break;
+    }
+  }
   await expect(card).toHaveClass(/is-edit/);
   return card;
 }
@@ -140,15 +164,42 @@ async function addStage(page, name) {
   return seg;
 }
 
+// Popover chọn người thực hiện (có hai lựa chọn "Chỉ định 1 người thực hiện" / "Triển khai cho các cửa hàng").
+const assigneePopover = page => page.locator('.hrv-popover-inner:visible')
+  .filter({ hasText: /Chỉ định 1 người thực hiện|Triển khai cho các cửa hàng/ }).last();
+
+// Mở popover người thực hiện của thẻ. Lần đầu ô ghi "Thêm người thực hiện"; khi đã có người, bấm vào tên có thể mở
+// popover khác (C01/C02 lượt 10/12 và 17/12 không thấy ô "Chọn nhân viên thực hiện" ở lần mở thứ 2), nên thử thêm
+// vùng giá trị cạnh nhãn "Người thực hiện" rồi chính nhãn đó.
+async function openAssignee(page, card) {
+  const settings = card.locator(':scope .task-line-container-settings').first();
+  const label = settings.getByText('Người thực hiện', { exact: true }).first();
+  const triggers = [
+    settings.getByText(/Thêm người thực hiện|cửa hàng$|^Nguyễn/).first(),
+    label.locator('xpath=following-sibling::*[1]'),
+    label.locator('xpath=..'),
+  ];
+  for (const [i, trigger] of triggers.entries()) {
+    if (i) await page.keyboard.press('Escape').catch(() => {});
+    if (!(await trigger.click({ timeout: 5000 }).then(() => true, () => false))) continue;
+    if (await assigneePopover(page).waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) break;
+  }
+  await expect(assigneePopover(page)).toBeVisible();
+  return assigneePopover(page);
+}
+
 async function setAssignee(page, card, { user, store }) {
-  await card.locator(':scope .task-line-container-settings').first().getByText(/Thêm người thực hiện|cửa hàng$|^Nguyễn/).first().click();
-  const pop = popover(page);
+  const pop = await openAssignee(page, card);
   if (store) {
     await pop.getByText('Triển khai cho các cửa hàng', { exact: true }).click();
   } else {
-    const input = pop.getByPlaceholder('Chọn nhân viên thực hiện');
+    let input = pop.getByPlaceholder('Chọn nhân viên thực hiện');
     if (!(await input.isVisible().catch(() => false))) {
       await pop.getByText('Chỉ định 1 người thực hiện', { exact: true }).click({ force: true }).catch(() => {});
+    }
+    // Khi đã có người, ô tìm có thể mang placeholder khác (tên người đang chọn): dùng ô nhập chữ đang hiện trong popover.
+    if (!(await input.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) {
+      input = pop.locator('input:not([type=radio]):not([type=checkbox]):not([type=hidden])').filter({ visible: true }).first();
     }
     await pickEmployee(page, input, user);
   }
@@ -208,6 +259,22 @@ async function submitCreate(page) {
     dialog.getByRole('button', { name: 'Đồng ý', exact: true }).click(),
   ]);
   return { url: response.url(), status: response.status(), body: await response.json().catch(() => ({})) };
+}
+
+// Nút Tạo có thật sự mở không: class --disable vẫn còn cả khi đủ dữ liệu (lượt 10/12, E02 vẫn tạo được), nên bấm thử.
+// Mở = hiện hộp "Bạn có chắc chắn muốn tạo". Luôn đóng hộp bằng Hủy/Đóng (hoặc Escape), không bấm Đồng ý.
+async function probeCreate(page) {
+  if (await form.createButton(page).isDisabled()) return { unlocked: false, text: '(nút disabled)' };
+  await form.createButton(page).click();
+  const dialog = lastModal(page);
+  if (!(await dialog.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false))) return { unlocked: false, text: '(không có hộp)' };
+  await expect(dialog).toContainText(/\S{3,}/, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  const text = ((await dialog.textContent().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
+  await dialog.getByRole('button', { name: /^(Hủy|Huỷ|Đóng)$/ }).first().click({ timeout: 5000 })
+    .catch(() => page.keyboard.press('Escape'));
+  await expect(dialog).toBeHidden({ timeout: 5000 }).catch(() => page.keyboard.press('Escape'));
+  return { unlocked: /Bạn có chắc chắn muốn tạo/i.test(text), text };
 }
 
 // Chờ form tạo tải xong (kênh áp dụng và vị trí thực hiện đến từ API).
@@ -361,8 +428,8 @@ async function actOnResult(page, row, action, note) {
 
 module.exports = {
   popover, visibleOption, modal, closePickers, lastModal, goto, settle, form, pickDayInOpenPicker, pickProgramDate, channelCheckbox,
-  selectOnlyStore, pickDropdown, typeContent, pickEmployee, addRound, taskCards, openCard, addStage, setAssignee,
-  setDue, addTask, setCompletion, saveDraft, submitCreate, openDraft, waitForm, openCreate, detail, openProgram, openMenu, chooseMenu,
+  selectOnlyStore, pickDropdown, typeContent, pickEmployee, addRound, taskCards, openCard, addStage, assigneePopover, openAssignee,
+  setAssignee, setDue, addTask, setCompletion, saveDraft, submitCreate, probeCreate, openDraft, waitForm, openCreate, detail, openProgram, openMenu, chooseMenu,
   approveProgram, rejectProgram, readStats, drawer, openTask, completeTask, searchTasks, approvalRow,
   openApprovalList, actOnResult, COMPLETION,
 };

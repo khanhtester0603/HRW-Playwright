@@ -128,12 +128,19 @@ test('DEPL-E06 Từ chối ở vòng 1', { tag: '@depl' }, async ({ as, verdict 
   expect(await statusOf(api, p.id)).toBe(2);
   state.addProgram({ id: p.id, status: 'Bị từ chối' });
   await ui.openProgram(page, p.id);
+  // Khung đỏ thực tế (lượt 10/12): "Chương trình bị từ chối vào lúc: 10/12/2026 23:10 bởi Nguyễn Văn AI Vy, Lý do: …"
+  // (có dấu ":" sau "lúc", có thể xuống dòng). Lịch sử: đã từ chối chương trình. Lý do: "AITEST …" (lý do trong ngoặc kép).
+  const rejectedBanner = /Chương trình bị từ chối vào lúc:?\s*[\s\S]{0,40}?\d{1,2}:\d{2}[\s\S]{0,40}?bởi\s+\S/;
+  await expect(page.locator('main')).toContainText(rejectedBanner, { timeout: 20_000 }).catch(() => {});
   const text = await mainText(page);
-  expect(text).toMatch(/Chương trình bị từ chối vào lúc .* bởi/);
+  expect(text).toMatch(rejectedBanner);
+  expect(text).toMatch(new RegExp(`từ chối vào lúc[\\s\\S]{0,80}bởi\\s+${ROLES.duyet1.name}`));
   expect(text).toContain('AITEST Sai thời gian triển khai');
   const admin = await as('admin');
   await ui.openProgram(admin, p.id);
-  expect(await mainText(admin)).toMatch(/đã từ chối chương trình\.? ?Lý do:? ?AITEST Sai thời gian triển khai/);
+  const history = /đã từ chối chương trình\.?\s*Lý do:?\s*["“]?AITEST Sai thời gian triển khai/;
+  await expect(admin.locator('main')).toContainText(history, { timeout: 20_000 }).catch(() => {});
+  expect(await mainText(admin)).toMatch(history);
   await ui.goto(admin, '/deploy/setting/owner');
   await ui.settle(admin, 2500);
   const row = admin.locator('main').locator('tr, a, .program-table__row').filter({ hasText: p.name }).first();

@@ -125,8 +125,12 @@ test('DEPL-I03 Sửa không đánh dấu lại, không gửi thông báo', { tag
   const p = std(verdict);
   const cht = await as('cht');
   await ui.openProgram(cht, p.id);
+  // Sau I02 mọi người về "chưa hiểu": chờ khung xác nhận tải xong (nút hoặc câu đã xác nhận) rồi mới quyết định bấm,
+  // tránh đọc lúc trang chưa có dữ liệu như lượt 17/12.
+  const understood = /Bạn đã xác nhận hiểu rõ/;
+  await expect(cht.locator('main')).toContainText(/Xác nhận đã hiểu rõ|Bạn đã xác nhận hiểu rõ/, { timeout: 20_000 });
   const btn = cht.locator('main').getByText('Xác nhận đã hiểu rõ', { exact: true }).first();
-  if (await btn.isVisible().catch(() => false)) {
+  if (!understood.test(await cht.locator('main').innerText()) && await btn.isVisible().catch(() => false)) {
     await btn.click();
     await ui.lastModal(cht).getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await expect(cht.locator('main')).toContainText('Bạn đã xác nhận hiểu rõ', { timeout: 15_000 });
@@ -140,7 +144,8 @@ test('DEPL-I03 Sửa không đánh dấu lại, không gửi thông báo', { tag
   const r = await confirmUpdate(page, d);
   expect(r.url()).toMatch(/isSendNoti=false/);
   await ui.openProgram(cht, p.id);
-  await expect(cht.locator('main')).toContainText('Bạn đã xác nhận hiểu rõ');
+  await expect(cht.locator('main')).toContainText(/Xác nhận đã hiểu rõ|Bạn đã xác nhận hiểu rõ/, { timeout: 20_000 });
+  await expect(cht.locator('main'), 'CHT vẫn ở trạng thái đã hiểu sau khi sửa không đánh dấu lại').toContainText('Bạn đã xác nhận hiểu rõ');
 });
 
 test('DEPL-I05 Thêm công việc sau ban hành', { tag: '@depl' }, async ({ as, verdict }) => {
@@ -249,8 +254,21 @@ async function startClone(page, id, withTime) {
   const dialog = ui.lastModal(page);
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Nhân bản thời gian');
-  const box = dialog.locator('.d-flex').filter({ hasText: 'Nhân bản thời gian' }).locator('input[type=checkbox]').first();
-  if ((await box.isChecked()) !== withTime) await box[withTime ? 'check' : 'uncheck']({ force: true });
+  const row = dialog.locator('.d-flex').filter({ hasText: 'Nhân bản thời gian' });
+  const box = row.locator('input[type=checkbox]').first();
+  // Lượt 17/12 (I09): check({ force }) bấm vào input ẩn nhưng trạng thái không đổi. Thử bấm khung checkbox hrv, rồi chữ.
+  if ((await box.isChecked()) !== withTime) {
+    const toggles = [
+      () => box.setChecked(withTime, { force: true }),
+      () => row.locator('.hrv-next-input-checkbox, label').first().click({ timeout: 5000 }),
+      () => row.getByText('Nhân bản thời gian', { exact: true }).first().click({ timeout: 5000 }),
+    ];
+    for (const toggle of toggles) {
+      await toggle().catch(() => {});
+      if ((await box.isChecked()) === withTime) break;
+    }
+  }
+  await expect(box, `Nhân bản thời gian = ${withTime}`).toBeChecked({ checked: withTime });
   await dialog.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(page).toHaveURL(/\/deploy\/create\/[0-9a-f]{24}/, { timeout: 30_000 });
   const newId = page.url().match(/\/deploy\/create\/([0-9a-f]{24})/)[1];
@@ -394,6 +412,16 @@ test('DEPL-F13 Thời điểm dòng "đã tạo chương trình"', { tag: '@depl
   const times = need(verdict, state.get('stdTimes'), 'mốc thời gian E01');
   const page = await as('admin');
   await ui.openProgram(page, p.id);
+  // Lượt 17/12 đọc lịch sử rỗng: chờ khung Lịch sử có dòng; dòng "đã tạo chương trình" là dòng cũ nhất, sau nhiều lần sửa
+  // (I02–I07) có thể nằm sau nút xem thêm hoặc chỉ tải khi cuộn tới.
+  const main = page.locator('main');
+  await expect(main).toContainText(/đã (ban hành|duyệt|chỉnh sửa|từ chối|tạo) chương trình/, { timeout: 20_000 }).catch(() => {});
+  for (let i = 0; i < 5 && !(await main.innerText()).includes('đã tạo chương trình'); i++) {
+    const more = main.getByText(/^(Xem thêm|Tải thêm|Xem tất cả)/).filter({ visible: true }).last();
+    if (await more.isVisible().catch(() => false)) await more.click().catch(() => {});
+    else await page.mouse.wheel(0, 4000);
+    await ui.settle(page, 1500);
+  }
   const text = await mainText(page);
   const line = text.split('\n').find(l => l.includes('đã tạo chương trình')) || '';
   const at = text.indexOf('đã tạo chương trình');

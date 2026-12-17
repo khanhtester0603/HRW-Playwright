@@ -77,13 +77,16 @@ test('DEPL-B03 Điều kiện mở khoá Lưu nháp và Tạo', { tag: '@depl' }
   const page = await as('admin');
   await ui.openCreate(page);
   const steps = [];
-  const snap = async label => steps.push(`${label}: lưu=${!(await ui.form.saveDraftButton(page).isDisabled())} tạo=${!(await ui.form.createLooksDisabled(page))}`);
+  // Class --disable của nút Tạo còn nguyên cả khi đủ dữ liệu (lượt 10/12, 17/12), chỉ ghi để tham khảo.
+  // Kết luận mở/khoá bằng ui.probeCreate: bấm Tạo, có hộp "Bạn có chắc chắn muốn tạo" là mở, rồi đóng hộp (không tạo).
+  const snap = async label => steps.push(`${label}: lưu=${!(await ui.form.saveDraftButton(page).isDisabled())} class tạo=${!(await ui.form.createLooksDisabled(page))}`);
+  const probe = async label => { const r = await ui.probeCreate(page); steps.push(`${label}: bấm Tạo → ${r.unlocked ? 'hộp xác nhận tạo' : r.text.slice(0, 80)}`); return r.unlocked; };
   await snap('trống');
   expect(await ui.form.saveDraftButton(page).isDisabled()).toBe(true);
   await ui.form.name(page).fill(programName('B03'));
   await snap('tên');
   expect(await ui.form.saveDraftButton(page).isDisabled()).toBe(false);
-  expect(await ui.form.createLooksDisabled(page)).toBe(true);
+  expect(await probe('tên'), 'chỉ có tên thì Tạo khoá').toBe(false);
   await ui.pickProgramDate(page, 'start', vnDay(0));
   await ui.pickProgramDate(page, 'end', vnDay(10));
   await snap('ngày');
@@ -95,14 +98,14 @@ test('DEPL-B03 Điều kiện mở khoá Lưu nháp và Tạo', { tag: '@depl' }
   await snap('độ ưu tiên');
   await ui.typeContent(page, 'AITEST DEPL B03 nội dung');
   await snap('nội dung');
-  expect(await ui.form.createLooksDisabled(page), 'chưa có vòng duyệt thì Tạo vẫn khoá').toBe(true);
+  expect(await probe('chưa có vòng duyệt'), 'chưa có vòng duyệt thì Tạo vẫn khoá').toBe(false);
   await ui.addRound(page, ROLES.admin.code);
   await snap('vòng duyệt');
-  let unlocked = !(await ui.form.createLooksDisabled(page));
+  let unlocked = await probe('vòng duyệt');
   if (!unlocked) {
     await ui.addTask(page, { name: 'AITEST DEPL CV B03', user: ROLES.canhan.code, due: vnDay(1) });
     await snap('thêm 1 công việc đủ thông tin');
-    unlocked = !(await ui.form.createLooksDisabled(page));
+    unlocked = await probe('thêm 1 công việc đủ thông tin');
     if (unlocked) verdict.cxn('Tạo chỉ mở khi có ít nhất 1 công việc đủ thông tin (tài liệu chỉ nêu trường * và vòng duyệt)');
   }
   // Xoá nội dung (trường *) thì Tạo khoá lại.
@@ -111,7 +114,7 @@ test('DEPL-B03 Điều kiện mở khoá Lưu nháp và Tạo', { tag: '@depl' }
   await page.keyboard.press('Backspace');
   await ui.settle(page, 500);
   await snap('xoá nội dung');
-  const relocked = await ui.form.createLooksDisabled(page);
+  const relocked = !(await probe('xoá nội dung'));
   verdict.note(steps.join('; '));
   test.info().annotations.push({ type: 'steps', description: steps.join('; ') });
   expect(unlocked, 'Tạo mở khi đủ trường * và có vòng duyệt').toBe(true);
@@ -272,7 +275,11 @@ test('DEPL-B13 Nội dung định dạng và file đính kèm', { tag: '@depl' }
   await page.keyboard.type('https://example.com ');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), ui.form.info(page).getByText('Thêm file đính kèm').first().click()]);
   await chooser.setFiles(FILES.resultImage);
-  await expect(page.locator('main').getByText(/aitest_ketqua/).first()).toBeVisible({ timeout: 30_000 });
+  // Tên file nằm trong div.content-input-file-upload__name_data bị ẩn (lượt 17/12: phần tử có nhưng hidden), nên chờ phần tử
+  // được gắn vào form. Kết quả lưu vẫn kiểm qua API (attachments) và lúc mở lại nháp.
+  const attached = ui.form.info(page).locator('.content-input-file-upload__name_data').filter({ hasText: 'aitest_ketqua.png' });
+  await expect(page.locator('main').getByText(/aitest_ketqua/).first()).toBeAttached({ timeout: 30_000 });
+  await ui.settle(page, 1500);
   const saved = await ui.saveDraft(page);
   remember('b13', saved.id, 'B13');
   const program = await api.program(saved.id);
@@ -282,6 +289,7 @@ test('DEPL-B13 Nội dung định dạng và file đính kèm', { tag: '@depl' }
   expect((program.attachments || []).map(a => a.name)).toContain('aitest_ketqua.png');
   await ui.openDraft(page, saved.id);
   await expect(ui.form.info(page).locator('.ck-editor__editable strong')).toHaveText('AITEST đậm');
+  await expect(attached.first(), 'mở lại nháp vẫn có file đính kèm').toBeAttached({ timeout: 15_000 });
   if (!/<a /.test(program.description)) verdict.note('Link không tự chuyển thành thẻ <a> (CKEditor không bật autolink)');
   verdict.note('Phần "mở chi tiết sau gửi duyệt" không chạy riêng (nháp B13 không gửi duyệt để tránh thông báo thêm)');
 });
@@ -760,7 +768,13 @@ test('DEPL-I11 Xoá nháp', { tag: '@depl' }, async ({ as, verdict }) => {
   ]);
   expect(response.request().method()).toBe('DELETE');
   expect(response.url()).toContain(`id=${b02.id}`);
-  expect(await api.paging(b02.name)).toEqual([]);
+  // B02 cố ý tạo bản nháp trùng tên (b02_dup) để chứng minh lỗi, nên không so cả danh sách theo tên (lượt 17/12 còn đúng
+  // bản trùng đó). Kiểm theo id: getbyid không còn dữ liệu và danh sách theo tên không còn id đã xoá.
+  expect((await api.programRaw(b02.id)).body?.data ?? null, 'getbyid sau khi xoá').toBeNull();
+  const left = await api.paging(b02.name);
+  expect(left.map(x => x.id)).not.toContain(b02.id);
+  const dup = state.get('b02_dup');
+  expect(left.map(x => x.id).filter(id => id !== dup?.id), 'chỉ còn bản trùng của B02 (nếu có)').toEqual([]);
   state.addProgram({ id: b02.id, status: 'Đã xoá (I11)', cleaned: true });
 });
 

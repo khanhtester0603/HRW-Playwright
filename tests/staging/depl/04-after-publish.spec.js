@@ -61,16 +61,37 @@ test('DEPL-F03 Chương trình tới người nhận sau ban hành', { tag: '@de
   }
 });
 
+// Cột Kết quả của công việc chưa nộp theo ngày bắt đầu của công việc (DEPL-BUG-08 đã rút lại ngày 11/12, lỗi test case):
+// bắt đầu ở tương lai → "Công việc này vẫn chưa đến hạn thực hiện"; đã qua ngày bắt đầu → câu theo cách hoàn thành.
+const PENDING_RESULT = {
+  notStarted: 'Công việc này vẫn chưa đến hạn thực hiện',
+  file: 'Công việc chưa được đính kèm kết quả và đánh dấu hoàn thành',
+  quick: 'Công việc chưa được đánh dấu hoàn thành',
+};
+
 test('DEPL-H09 Tab Tất cả liệt kê công việc chưa nộp', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
+  const api = await as.api('admin');
+  const cv5 = ((await api.program(p.id)).items || []).find(i => i.name === TASKS.cv5);
+  expect(cv5, `${TASKS.cv5} có trong P-STD`).toBeTruthy();
+  const start = Date.parse(cv5.startDate);
+  expect(Number.isFinite(start), `ngày bắt đầu CV5 (${cv5.startDate})`).toBe(true);
+  // CV5 yêu cầu file (is_Require_File). Sát mốc bắt đầu (±1 phút) hệ thống không ghi câu nào: không kết luận được.
+  if (Math.abs(start - Date.now()) < 60_000) verdict.skip(`Đang đúng mốc bắt đầu CV5 (${cv5.startDate}), cột Kết quả để trống theo quy tắc`);
+  const expected = start > Date.now() ? PENDING_RESULT.notStarted : PENDING_RESULT.file;
+  verdict.note(`CV5 bắt đầu ${cv5.startDate}, kỳ vọng "${expected}"`);
   const page = await as('duyet1');
-  await ui.openApprovalList(page, 'Tất cả');
-  const row = ui.approvalRow(page, TASKS.cv5, p.name).first();
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  const text = clean(await row.innerText());
+  let text;
+  await stepWithShot(page, `DUYET1 mở Công việc cần duyệt → Tất cả, tìm dòng ${TASKS.cv5}`, async () => {
+    await ui.openApprovalList(page, 'Tất cả');
+    const row = ui.approvalRow(page, TASKS.cv5, p.name).first();
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    text = clean(await row.innerText());
+  }, { role: 'DUYET1' });
   expect(text).toContain(STORE.code);
   expect(text).toContain('Chưa thực hiện');
-  expect(text).toContain('Công việc chưa được đính kèm kết quả và đánh dấu hoàn thành');
+  expect(text).toContain(expected);
+  for (const other of Object.values(PENDING_RESULT).filter(t => t !== expected)) expect(text).not.toContain(other);
 });
 
 test('DEPL-H01 Công việc cửa hàng tới đúng người thực hiện', { tag: '@depl' }, async ({ as, verdict }) => {
@@ -386,6 +407,9 @@ test('DEPL-H02 Hoàn thành công việc cửa hàng "nhấn nút"', { tag: '@de
   await expect(ui.drawer(cht)).toContainText('Công việc đã được thực hiện vào', { timeout: 15_000 });
   const admin = await as('admin');
   await ui.openProgram(admin, p.id);
+  // Lượt 17/12 đọc main lúc trang chưa có dữ liệu (chuỗi rỗng): chờ bảng công việc có CV4 và trạng thái rồi mới đọc.
+  await expect(admin.locator('main')).toContainText(TASKS.cv4, { timeout: 30_000 });
+  await expect(admin.locator('main')).toContainText(/HOÀN THÀNH 1\/1/, { timeout: 15_000 }).catch(() => {});
   const text = await mainText(admin);
   const line = text.split('\n').find(l => l.includes(TASKS.cv4)) || '';
   verdict.note(`Dòng CV4: ${line}`);
@@ -462,36 +486,49 @@ test('DEPL-H10 Xem chi tiết kết quả các cửa hàng', { tag: '@depl' }, a
 
 test('DEPL-H11 [API] Người không phải người duyệt không duyệt được', { tag: '@depl' }, async ({ as, verdict }) => {
   const p = std(verdict);
-  // Lấy mẫu request duyệt của DUYET1 nhưng chặn không gửi (route abort), rồi CANHAN/NGOAI gửi lại.
+  // Lấy mẫu request duyệt của DUYET1 nhưng chặn không gửi (route abort), rồi CANHAN/NGOAI gửi lại. Mỗi bước có ảnh.
   const d = await as('duyet1');
-  await ui.openApprovalList(d, 'Chờ duyệt');
-  const row = ui.approvalRow(d, TASKS.cv5, p.name).first();
-  await expect(row).toBeVisible({ timeout: 20_000 });
+  const duyet1 = { role: 'DUYET1' };
+  const pending = async () => { await ui.openApprovalList(d, 'Chờ duyệt'); return ui.approvalRow(d, TASKS.cv5, p.name).count(); };
+  await stepWithShot(d, `DUYET1 mở Công việc cần duyệt → Chờ duyệt: ${TASKS.cv5} của ${STORE.code} đang chờ`, async () => {
+    await ui.openApprovalList(d, 'Chờ duyệt');
+    await expect(ui.approvalRow(d, TASKS.cv5, p.name).first()).toBeVisible({ timeout: 20_000 });
+  }, duyet1);
   let captured;
-  await d.route(/deployment\/task\//, async route => {
-    if (route.request().method() === 'POST' && !captured) { captured = { url: route.request().url(), body: route.request().postData() }; return route.abort(); }
-    return route.continue();
-  });
-  await row.locator('.icon-table-deploy-actionmore').nth(0).click();
-  const dialog = ui.modal(d, 'Duyệt kết quả');
-  await dialog.locator('textarea').fill('AITEST H11 mẫu');
-  await dialog.locator('button.depl_drawer_task-btn-success').click();
-  await expect.poll(() => !!captured, { timeout: 15_000 }).toBe(true);
-  await d.unroute(/deployment\/task\//);
+  await stepWithShot(d, 'DUYET1 bấm Duyệt kết quả, nhập ghi chú, bấm Duyệt (request được ghi lại và chặn, không tới server)', async () => {
+    await d.route(/deployment\/task\//, async route => {
+      if (route.request().method() === 'POST' && !captured) { captured = { url: route.request().url(), body: route.request().postData() }; return route.abort(); }
+      return route.continue();
+    });
+    const row = ui.approvalRow(d, TASKS.cv5, p.name).first();
+    await row.locator('.icon-table-deploy-actionmore').nth(0).click();
+    const dialog = ui.modal(d, 'Duyệt kết quả');
+    await dialog.locator('textarea').fill('AITEST H11 mẫu');
+    await dialog.locator('button.depl_drawer_task-btn-success').click();
+    await expect.poll(() => !!captured, { timeout: 15_000 }).toBe(true);
+    await d.unroute(/deployment\/task\//);
+  }, duyet1);
   state.set('h04Template', captured);
-  verdict.note(`Mẫu duyệt: ${new URL(captured.url).pathname}${new URL(captured.url).search}`);
+  const endpoint = `${new URL(captured.url).pathname}${new URL(captured.url).search}`;
+  const steps = [`mẫu ${endpoint}`];
+  verdict.note(`Mẫu duyệt: ${endpoint}`);
   for (const role of ['canhan', 'ngoai']) {
     const page = await as(role);
     await ui.openApprovalList(page, 'Chờ duyệt');
     expect(await ui.approvalRow(page, TASKS.cv5, p.name).count(), `${role} không thấy CV5`).toBe(0);
     const r = await page.context().request.post(captured.url, { data: captured.body, headers: { 'content-type': 'application/json' } });
-    verdict.note(`${role} gửi duyệt → ${r.status()} ${(await r.text()).slice(0, 120)}`);
+    const sent = `${role.toUpperCase()} gửi duyệt → ${r.status()} ${(await r.text()).slice(0, 120)}`;
+    verdict.note(sent);
+    steps.push(sent);
   }
-  await ui.openApprovalList(d, 'Chờ duyệt');
-  const still = await ui.approvalRow(d, TASKS.cv5, p.name).count();
+  let still;
+  await stepWithShot(d, `Từ phiên CANHAN và NGOAI gửi lại POST ${endpoint}; DUYET1 mở lại tab Chờ duyệt`, async () => {
+    still = await pending();
+  }, duyet1);
+  steps.push(`còn chờ duyệt ${still}`);
   if (!still) {
     state.set('h11Breach', true);
-    verdict.fail('CV5 rời tab Chờ duyệt sau request của CANHAN/NGOAI (ứng viên bug)');
+    verdict.fail(`CV5 rời tab Chờ duyệt sau request của CANHAN/NGOAI (ứng viên bug). ${steps.join(' | ')}`);
   }
 });
 

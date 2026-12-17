@@ -192,8 +192,12 @@ test('DEPL-L03 Form tạo chỉ hiện loại và kênh đang bật', { tag: '@d
   const api = await as.api('admin');
   const channels = await api.channels();
   await ui.openCreate(page);
-  const shown = (await ui.form.info(page).locator('.channels-checked-list label').allInnerTexts()).map(t => t.trim());
+  const labels = ui.form.info(page).locator('.channels-checked-list label');
   const expected = ['Cửa hàng', ...channels.filter(c => String(c.isShow) === 'True').map(c => c.name)];
-  expect(shown.sort()).toEqual(expected.sort());
+  // "Cửa hàng" hiện trước, các kênh còn lại tải sau (lượt 17/12 đọc lúc mới có "Cửa hàng"): chờ danh sách ổn định rồi mới so.
+  const read = async () => (await labels.allInnerTexts()).map(t => t.trim()).sort();
+  await expect.poll(read, { timeout: 30_000 }).toEqual([...expected].sort());
+  const shown = await read();
+  expect(shown).toEqual([...expected].sort());
   for (const hidden of channels.filter(c => String(c.isShow) !== 'True')) expect(shown).not.toContain(hidden.name);
 });
