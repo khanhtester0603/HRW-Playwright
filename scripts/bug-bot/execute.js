@@ -25,20 +25,24 @@ async function exclusive(file,work) {
   finally { await check(); await fs.unlink(file) }
 }
 
+async function withWriteLocks(dir,dest,lockDir,work) {
+  const root = lockDir || path.join(os.homedir(),'.hrw-bug-bot')
+  await fs.mkdir(root,{recursive:true,mode:0o700})
+  const id = digest([dest.origin,dest.orgId,dest.qcId].map(String))
+  return exclusive(path.join(root,id+'.lock'),checkDest=>
+    exclusive(path.join(dir,'.bug-bot.lock'),checkRun=>
+      work(async()=>{ await checkDest(); await checkRun() },root)))
+}
+
 async function execute(args,deps={}) {
   const target = parseParent(args.parent)
   const dir = path.dirname(path.resolve(args.report))
   const saved = JSON.parse(await fs.readFile(path.join(dir,'plan.json'),'utf8'))
   if (args.yes !== true || digest(saved) !== args.plan) throw Error('Chưa duyệt kế hoạch.')
   const {dest} = saved
-  const root = deps.lockDir || path.join(os.homedir(),'.hrw-bug-bot')
-  await fs.mkdir(root,{recursive:true,mode:0o700})
-  const id = digest([dest.origin,dest.orgId,dest.qcId].map(String))
-  return exclusive(path.join(root,id+'.lock'),checkDest=>
-    exclusive(path.join(dir,'.bug-bot.lock'),checkRun=>
-      run(async()=>{ await checkDest(); await checkRun() })))
+  return withWriteLocks(dir,dest,deps.lockDir,run)
 
-  async function run(check) {
+  async function run(check,root) {
     const session = await (deps.openSession || openSession)(target)
     try {
       const {plan,items} = await prepare(args,session,target,deps)
@@ -105,4 +109,4 @@ async function execute(args,deps={}) {
   }
 }
 
-module.exports = {execute}
+module.exports = {execute,withWriteLocks}

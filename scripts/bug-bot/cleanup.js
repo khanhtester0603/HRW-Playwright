@@ -1,3 +1,4 @@
+const {withWriteLocks} = require('./execute')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const {parseArgs} = require('node:util')
@@ -12,13 +13,19 @@ function staging(parent) {
 }
 
 // dest is supplied by verifyTarget, never from CLI flags or the saved state.
-async function cleanup({report,parent,dest,yes}, api) {
+async function cleanup({report,parent,dest,yes,lockDir}, api) {
   const target = staging(parent)
   if (target.origin !== dest.origin || target.functionId !== dest.functionId ||
       (target.projectId && target.projectId !== dest.projectId) || !dest.botId || !dest.projectId)
     throw Error('Sai đích cleanup')
-  await readSelection(report)
   const dir = path.dirname(path.resolve(report))
+  return withWriteLocks(dir,dest,lockDir,check =>
+    cleanupLocked({dir,report,dest,yes},api,check))
+}
+
+async function cleanupLocked({dir,report,dest,yes},api,check) {
+  await readSelection(report)
+  await check()
   const {runId,bugs} = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'))
   if (runId !== path.basename(dir)) throw Error('Sai run')
   const history = await loadHistory(path.dirname(dir),dest)
@@ -26,13 +33,15 @@ async function cleanup({report,parent,dest,yes}, api) {
   for (const entry of history) {
     const {key,taskId,status} = entry
     if (entry.runId !== runId || !bugs.some(b => b.key === key) ||
-        !['logged','created','needs_review'].includes(status) ||
+        status !== 'logged' ||
         !['botId','functionId','projectId','orgId','qcId'].every(k => entry.dest[k] === dest[k]) ||
         typeof taskId !== 'string' || !/^[\w-]+$/.test(taskId) || ids.includes(taskId)) continue
+    await check()
     const task = await api.readTask(taskId)
     if (task.id !== taskId || task.deleted !== false || task.creatorId !== dest.botId ||
         task.parentId !== dest.qcId || task.projectId !== dest.projectId ||
         !task.name.startsWith('[BUG] ' + key + ' – ')) continue
+    await check()
     if (yes === true) await api.deleteTask(taskId)
     ids.push(taskId)
   }
