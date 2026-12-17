@@ -25,3 +25,12 @@ test('errors never include raw transport diagnostics', async () => {
     await assert.rejects(api.read(), /^Error: GraphQL thất bại\.$/);
   }
 });
+
+test('permission loss stops writes without exposing upstream messages', async () => {
+  for (const status of [401,403,302,200]) {
+    const request={post:async()=>({status:()=>status,ok:()=>status===200,
+      json:async()=>({errors:[{message:'secret',extensions:{code:'FORBIDDEN'}}]})})};
+    const api=createTaskApi({origin,request},({graphql})=>({read:()=>graphql('query Test { id }',{})}));
+    await assert.rejects(api.read(), {code:'ACCESS_LOST',message:'GraphQL mất quyền truy cập.'});
+  }
+});
