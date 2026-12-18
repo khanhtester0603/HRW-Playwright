@@ -9,6 +9,7 @@
     "bug:cleanup": "node scripts/bug-bot/cleanup.js",
     "test": "playwright test --project=staging tests/staging/cart.spec.js",
     "test:depl": "playwright test --project=staging tests/staging/depl --grep @depl --workers=1",
+    "test:offline": "node --test scripts/*.test.js",
     "test:smoke": "playwright test --project=staging --grep @smoke",
     "test:report": "playwright show-report",
     "start": "node platform/server.js",
