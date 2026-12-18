@@ -9,3 +9,13 @@ test-results/
 .DS_Store
 .bug-reports/
 .depl-run/
+
+# Tài liệu nội bộ theo module: không theo dõi, trừ 4 đặc tả
+/docs/ANNOUNCEMENT/*
+!/docs/ANNOUNCEMENT/thong-bao.md
+/docs/CHECK/*
+!/docs/CHECK/cham-diem.md
+/docs/DEPL/*
+!/docs/DEPL/deploy-module-trien-khai-chuong-trinh.md
+/docs/LND/*
+!/docs/LND/lnd-module-hoc-tap.md
