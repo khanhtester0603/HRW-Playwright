@@ -357,6 +357,12 @@ không bao giờ chạy nếu không chọn rõ `--project=production` (các l�
 của Test Script trước khi áp dụng tag. Project `production` tắt trace nhưng vẫn lưu ảnh
 chụp khi fail.
 
+## Tài liệu nội bộ theo module
+
+`docs/ANNOUNCEMENT`, `docs/CHECK`, `docs/DEPL` và `docs/LND` chứa tài liệu nội bộ: test case, test data, kết quả chạy, bug report và file dữ liệu. `.gitignore` bỏ qua các thư mục này, trừ một đặc tả được theo dõi trong mỗi thư mục: `docs/ANNOUNCEMENT/thong-bao.md`, `docs/CHECK/cham-diem.md`, `docs/DEPL/deploy-module-trien-khai-chuong-trinh.md` và `docs/LND/lnd-module-hoc-tap.md`. Kết quả chạy có thể chứa dump API, số điện thoại hoặc ID thật, nên không đưa vào Git.
+
+Bộ Thông báo được dựng theo `docs/ANNOUNCEMENT/test-data-thong-bao.md` và `docs/ANNOUNCEMENT/test-cases-thong-bao.md` (chú thích trong `fixtures/announcement-data.js` và `tests/staging/announcement/` trỏ tới các file này). Test không đọc các file đó khi chạy, nên checkout sạch vẫn chạy được. Trên checkout sạch chỉ có đặc tả `thong-bao.md`; lấy bản đầy đủ của thư mục `docs/ANNOUNCEMENT` từ người phụ trách trước khi đối chiếu test case hoặc test data.
+
 ## DEPL — Triển khai chương trình
 
 `npm test` chỉ chạy ba test giỏ hàng cục bộ. Để xem danh sách test DEPL mà không chạy staging, dùng `npm run test:depl -- --list --reporter=list`.
@@ -369,7 +375,7 @@ DEPL_ALLOW_WRITE=1 npm run test:depl
 
 Lệnh chọn tag `@depl` và dùng một worker. Fixture chặn trước khi đăng nhập nếu thiếu cờ hoặc dùng nhiều worker. Phiên đăng nhập được lưu trong thư mục tạm riêng của hệ điều hành với quyền 0700, file 0600 và thời hạn tối đa 60 phút. Các kết quả trong `.depl-run/` vẫn dùng được khi tiếp tục cùng `DEPL_RUN`.
 
-Bộ DEPL cần thư mục tài liệu `docs/DEPL` (test data, test case và 10 file trong `data/`). Thư mục này là tài liệu nội bộ, không theo dõi trong Git. Trên checkout sạch, đặt `DEPL_DOCS_DIR` trỏ tới bản đầy đủ. Fixture dừng trước khi đăng nhập hoặc ghi dữ liệu, kể cả bước dọn lượt cũ, nếu thiếu hoặc rỗng bất kỳ file nào và liệt kê các file thiếu. Không đưa tài liệu riêng hoặc dữ liệu thật vào Git.
+Bộ DEPL cần thư mục tài liệu `docs/DEPL` (test data, test case và 10 file trong `data/`). Thư mục này là tài liệu nội bộ, không theo dõi trong Git, trừ đặc tả `docs/DEPL/deploy-module-trien-khai-chuong-trinh.md` (fixture không đọc file này). Trên checkout sạch, đặt `DEPL_DOCS_DIR` trỏ tới bản đầy đủ. Fixture dừng trước khi đăng nhập hoặc ghi dữ liệu, kể cả bước dọn lượt cũ, nếu thiếu hoặc rỗng bất kỳ file nào và liệt kê các file thiếu. Không đưa tài liệu riêng hoặc dữ liệu thật vào Git.
 
 Trước khi ghi, fixture đọc toàn bộ nhân viên DP-AITEST-1 qua mọi trang của HR API. Lượt chạy dừng nếu có người ngoài nhóm AITEST hoặc không chứng minh được danh sách đầy đủ (trang lỗi, trang lặp, tổng số lệch). Chỉ kết quả đạt sau khi đọc hết mới được giữ 30 phút. Khi dọn, BOT chỉ xoá chương trình có tên đúng `AITEST DEPL <RUN>` hoặc `AITEST DEPL <RUN> …` và đọc lại tên ngay trước khi xoá. Mã `QA1` không khớp `QA12`. Bản nháp không tên và lượt cũ quá một ngày giữ quy tắc riêng.
 
