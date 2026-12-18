@@ -41,6 +41,10 @@ test('identity reads document.user and treats login redirect as expired', async 
   assert.deepEqual(await api.identity(), {userId:'101', orgId:'303'});
   reply = response({status:302});
   assert.equal(await api.identity(), null);
+  reply = response({status:401});
+  assert.equal(await api.identity(), null);
+  reply = response({body:'<html>Verification required</html>'});
+  await assert.rejects(api.identity(), /danh tính/);
 });
 
 test('readTask maps fields and closed state', async () => {
@@ -176,7 +180,26 @@ test('publish reuses one upload for fallback, verifies stored attachment bytes a
   assert.equal(mutations.length, 1);
 });
 
-test('production image preflight blocks before mutation', () => {
-  const api = taskOperations({origin:'https://tasks.haraworks.vn', graphql:async () => ({}), request:{}});
-  assert.throws(() => api.checkImage(Buffer.from('png')), /CDN/);
+test('production accepts only its verified CDN and retains size limits', async () => {
+  let url = 'https://cdn-cf.hrws.cloud/o/test.png';
+  const api = taskOperations({origin:'https://tasks.haraworks.vn', graphql:async () => ({}),
+    request:{post:async () => response({json:[{file:{url}}]})}});
+  assert.throws(() => api.checkImage(Buffer.alloc(15 * 1024 * 1024 + 1)), /15 MB/);
+  assert.equal((await api.upload(bytes, 'step-1.png')).url, url);
+  for (url of [cdn, 'https://cdn-cf.hrws.cloud.invalid/test.png', 'http://cdn-cf.hrws.cloud/test.png']) {
+    await assert.rejects(api.upload(bytes, 'step-1.png'), /URL/);
+  }
+});
+
+test('Task detail editor must match the exact title even if a list row matches', async t => {
+  const browser = await require('playwright').chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const row = {id:'t',project_Id:'p',name:'Test log bug function',is_Deleted:false};
+  const api = taskOperations({origin,request:{},graphql:async()=>({getTaskById:row})});
+  await page.setContent('<textarea class="taskinfo__name--detail"></textarea>');
+  await page.locator('textarea').fill(row.name);
+  assert.equal(await api.taskVisible(page,'t'),true);
+  await page.setContent('<div>Test log bug function</div><textarea class="taskinfo__name--detail">Other task</textarea>');
+  assert.equal(await api.taskVisible(page,'t'),false);
 });

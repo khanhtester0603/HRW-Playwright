@@ -1,0 +1,4 @@
+interface:
+  display_name: "Log bug sau vòng test"
+  short_description: "Tổng hợp lỗi Playwright và ghi bug lên SCF sau khi QC duyệt"
+  default_prompt: "Dùng $log-bug để kiểm tra kết quả vòng test vừa xong và lập kế hoạch log bug cho DEV trên SCF để QC duyệt."

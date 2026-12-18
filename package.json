@@ -4,6 +4,9 @@
   },
   "name": "hrw-playwright",
   "scripts": {
+    "auth:login": "node scripts/bug-bot/auth.js login",
+    "auth:status": "node scripts/bug-bot/auth.js status",
+    "auth:logout": "node scripts/bug-bot/auth.js logout",
     "bug:report": "node scripts/bug-bot/report.js",
     "bug:log": "node scripts/bug-bot/plan.js",
     "bug:cleanup": "node scripts/bug-bot/cleanup.js",

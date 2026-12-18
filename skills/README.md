@@ -19,6 +19,7 @@ Trong `SKILL.md`, ghi tên skill, khi nào nên dùng, đầu vào cần có và
 | Skill | Dùng khi |
 | --- | --- |
 | [`create-account-test`](create-account-test/SKILL.md) | Tạo đơn vị, vị trí công việc, nhân viên test AITEST trên staging zuizui.io |
+| [`log-bug`](log-bug/SKILL.md) | Tổng hợp lỗi sau vòng test Playwright, duyệt bằng chứng và ghi bug cho DEV trên production SCF bằng BOTQC sau khi QC duyệt |
 
 Claude Code chỉ tự nạp skill trong `.claude/skills/`. Để dùng skill của dự án như lệnh
 `/<ten-skill>`, tạo liên kết: `ln -s ../../skills/<ten-skill> .claude/skills/<ten-skill>`.

@@ -16,7 +16,7 @@ async function waitForLoginField(page, field, manual) {
 }
 
 async function loginToHaraworks(page, role, { headedBot = false, stepWithShot } = {}) {
-  const manual = role === 'bot' && headedBot;
+  const manual = headedBot && ['bot', 'admin', 'botqc'].includes(role);
   const step = manual ? (_, run) => run()
     : stepWithShot ? (title, run) => stepWithShot(page, title, run, { role }) : test.step;
   const { org, username, password } = accountForRole(role);

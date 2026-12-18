@@ -7,7 +7,10 @@ const PRIORITY = Object.freeze({Critical:1, High:2, Major:3, Minor:4})
 const FIELDS = 'id name parent_Id project_Id is_Deleted status active_Status priority content ' +
   'created_By{id} assignTo{id name} approverEntity{id user_Id} childs{totalCount}'
 const MAX_IMAGE = 15 * 1024 * 1024
-const CDN = new Map([['https://tasks.zuizui.io', 'https://cdn-staging-cf.hrws.cloud']])
+const CDN = new Map([
+  ['https://tasks.zuizui.io', 'https://cdn-staging-cf.hrws.cloud'],
+  ['https://tasks.haraworks.vn', 'https://cdn-cf.hrws.cloud'],
+])
 const ALT = /^bot-step-(\d+)-([0-9a-f]{64})$/
 const DONE = 5
 
@@ -134,11 +137,11 @@ function taskOperations({origin, graphql, request, fetchImage = fetch}) {
   async function identity() {
     const response = await request.get(origin + '/task/me', {maxRedirects:0, timeout:30000})
     const status = response.status()
-    if (status >= 300 && status < 400) return null
+    if (status === 401 || status === 302) return null
     check(response.ok())
     const html = await response.text()
     const marker = /\bdocument\.user\s*=\s*(?=\{)/.exec(html)
-    if (!marker) return null
+    check(marker, 'Không xác minh được danh tính Task.')
     const start = marker.index + marker[0].length
     let depth = 0, end = start, quoted = false
     for (; end < html.length; end++) {
@@ -197,7 +200,10 @@ function taskOperations({origin, graphql, request, fetchImage = fetch}) {
     if (!current.name) return false
     if (await page.getByText('Bạn không có quyền truy cập').count()) return false
     const title = page.getByText(current.name, {exact:true})
-    await title.first().waitFor({state:'visible', timeout:20000}).catch(() => {})
+    const editor = page.locator('textarea.taskinfo__name--detail:visible')
+    await editor.or(title).first().waitFor({state:'visible', timeout:20000}).catch(() => {})
+    if (await page.getByText('Bạn không có quyền truy cập').count()) return false
+    if (await editor.count()) return await editor.count() === 1 && (await editor.inputValue()).trim() === current.name.trim()
     return await title.count() > 0 && await title.first().isVisible()
   }
 

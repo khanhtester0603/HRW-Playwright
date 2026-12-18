@@ -3,8 +3,11 @@ playwright-report/
 test-results/
 .aitest-logs/
 .platform-data/
-.env.zuizui.local
-.env.haraworks.local
+# Cấu hình riêng trên máy. Chỉ theo dõi các mẫu trống.
+.env
+.env.*
+!.env.example
+!.env.*.example
 
 .DS_Store
 .bug-reports/

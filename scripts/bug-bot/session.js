@@ -25,9 +25,14 @@ function parseParent(url) {
 }
 
 function config(target, options) {
-  const {site, origin} = parseParent(target.url);
+  const home = /^(https:\/\/tasks\.(zuizui\.io|haraworks\.vn))\/task\/me$/.exec(target.url);
+  const {site, origin} = home ? {site:home[2].split('.')[0], origin:home[1]} : parseParent(target.url);
   if (options.previewDefault) check(site === 'zuizui', 'Chỉ xem trước trên staging.');
-  const prefix = site.toUpperCase() + (options.previewDefault ? '_' : '_BOT_');
+  const production = site === 'haraworks';
+  const org = production ? (process.env.HRW_TASK_ORG ?? 'SCF') : undefined;
+  check(!production || ['SCF','DEMO'].includes(org), 'Production chỉ cho phép SCF hoặc DEMO.');
+  const scf = org === 'SCF';
+  const prefix = scf ? 'HARAWORKS_BOTQC_' : site.toUpperCase() + (options.previewDefault ? '_' : '_BOT_');
   let local = {};
   if (!options.expected) {
     try {
@@ -37,6 +42,8 @@ function config(target, options) {
     }
   }
   const value = key => process.env[prefix + key] || local[prefix + key];
+  if (production) check(value('ORG_CODE') === org, 'Production cần đúng cấu hình SCF hoặc DEMO.');
+  if (scf) check(value('ROLE')?.toLowerCase() === 'qc', 'HARAWORKS_BOTQC_ROLE phải là QC.');
   const expected = options.expected || {userId:value('USER_ID'), orgId:value('ORG_ID')};
   check(expected.userId && expected.orgId, 'Thiếu ' + prefix + 'USER_ID hoặc ' + prefix + 'ORG_ID.');
   const dir = options.cacheDir || path.join(os.tmpdir(), 'hrw-bot-' + process.getuid());
@@ -44,9 +51,11 @@ function config(target, options) {
   catch (error) { if (error.code !== 'EEXIST') throw error; }
   const stat = fs.lstatSync(dir);
   check(stat.isDirectory() && stat.uid === process.getuid() && (stat.mode & 0o777) === 0o700);
-  const key = JSON.stringify([origin, expected.orgId, expected.userId]);
+  const key = JSON.stringify([origin, expected.orgId, expected.userId, ...(scf ? ['SCF','botqc'] : [])]);
   const file = path.join(dir, createHash('sha256').update(key).digest('hex'));
-  return {file, site, origin, expected, orgCode:value('ORG_CODE')};
+  const role = scf ? 'botqc' : options.previewDefault ? 'default' :
+    site === 'haraworks' && value('ROLE') === 'admin' ? 'admin' : 'bot';
+  return {file, site, origin, expected, role, orgCode:value('ORG_CODE')};
 }
 
 async function logout(target, options = {}) {
@@ -68,15 +77,33 @@ function verifyIdentity(actual, expected) {
     actual.orgId === expected.orgId, 'Sai tài khoản hoặc tổ chức BOT.');
 }
 
+// A read-only probe must never trigger SSO, replace a cache or prompt for credentials.
+async function sessionStatus(target, options = {}) {
+  const {file, origin, expected} = config(target, options);
+  const storageState = readCache(file);
+  if (!storageState) return 'missing';
+  const create = options.requestContext || (opts => require('@playwright/test').request.newContext(opts));
+  const request = await create({storageState});
+  try {
+    const api = createTaskApi({origin, request}, options.bindOperations || taskOperations);
+    const actual = await api.identity();
+    if (actual === null) return 'expired';
+    verifyIdentity(actual, expected);
+    return 'valid';
+  } finally {
+    await request.dispose();
+  }
+}
+
 async function openSession(target, options = {}) {
   const {bindOperations = taskOperations} = options;
-  const {file, site, origin, expected, orgCode} = config(target, options);
+  const {file, site, origin, expected, role, orgCode} = config(target, options);
   const production = site === 'haraworks';
-  const account = options.account || accountForSite(site, options.previewDefault ? 'default' : 'bot');
-  check(!production || (orgCode === 'DEMO' && account.org === 'DEMO'), 'Production chỉ cho phép DEMO.');
+  const account = options.account || accountForSite(site, role);
+  check(!production || account.org === orgCode, 'Production sai tổ chức SCF hoặc DEMO.');
   const launch = options.launch || (args => require('@playwright/test').chromium.launch(args));
   const login = options.login || (production
-    ? page => require('../../environments/production/pages/login-page').loginToHaraworks(page, 'bot', {headedBot:true})
+    ? page => require('../../environments/production/pages/login-page').loginToHaraworks(page, role, {headedBot:true})
     : require('../../environments/staging/pages/login-page').login);
   let storageState = options.previewDefault ? undefined : readCache(file);
   for (;;) {
@@ -90,7 +117,12 @@ async function openSession(target, options = {}) {
         await login(page, account);
       }
       // The Task app gets its own cookie through SSO only when the browser opens it.
-      if (options.openTaskApp !== false) await page.goto(origin + '/task/me', {waitUntil:'domcontentloaded'});
+      if (options.openTaskApp !== false) {
+        await page.goto(origin + '/task/me', {waitUntil:'domcontentloaded'});
+        if (!storageState && production) {
+          await page.waitForURL(url => url.origin === origin, {waitUntil:'domcontentloaded', timeout:30000});
+        }
+      }
       const api = createTaskApi({origin, request:context.request}, bindOperations);
       const identity = await api.identity();
       // Only an explicit expired-session result permits a new login.
@@ -171,4 +203,4 @@ async function verifyTarget({api, page, origin, expected}, target) {
     qcId:qc.id, devId:dev.id, assigneeId:dev.assignToId, approverId:qc.assignToId};
 }
 
-module.exports = {parseParent, openSession, logout, verifyTarget, completeChildren};
+module.exports = {parseParent, openSession, logout, verifyTarget, completeChildren, sessionStatus};

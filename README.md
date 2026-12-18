@@ -387,13 +387,30 @@ Mỗi lần thử ghi nhận kết quả riêng. Khi nhiều test cùng báo l�
 
 Đặt `HRW_STEP_SHOTS=1` khi chạy Playwright để thu ảnh các bước dùng `stepWithShot(page, title, fn, {role})`. BOT che có chọn lọc media, ô nhạy cảm và dữ liệu giống thông tin cá nhân. Dữ liệu bị chia giữa nhiều phần tử, ví dụ email tách hai thẻ `span`, được che theo phần tử chứa trọn giá trị. BOT bỏ ảnh nếu phát hiện bí mật hoặc không thể che an toàn. Bước chỉ kiểm tra API có thể dùng `apiPath` để ghi URL và bỏ ảnh giao diện. Kiểm tra bằng chứng trước khi duyệt, kể cả ảnh fail mặc định và trace Playwright nằm ngoài bộ lọc.
 
-Báo cáo và bảng chạy thử hiển thị số ảnh theo bước cùng lý do bỏ qua. Báo cáo cũ có thể thiếu metadata. Kiểm tra riêng trạng thái ghi task và số bước thiếu ảnh trên Task. BOT kiểm tra từng PNG tối đa 15 MiB và đối chiếu SHA-256 khi đọc lại. Kế hoạch tạo task có ảnh trên production bị chặn tới khi xác minh CDN. Trong report, ảnh gõ cùng dòng chữ (ví dụ `Evidence ![](img/BUG-01-step-1.png)`) được tách ra dòng riêng khi đọc để Task chèn đủ ảnh. Mô tả còn ảnh nằm trong câu bị từ chối ngay khi chạy thử.
+Báo cáo và bảng chạy thử hiển thị số ảnh theo bước cùng lý do bỏ qua. Báo cáo cũ có thể thiếu metadata. Kiểm tra riêng trạng thái ghi task và số bước thiếu ảnh trên Task. BOT kiểm tra từng PNG tối đa 15 MiB và đối chiếu SHA-256 khi đọc lại. BOT chỉ chấp nhận CDN HTTPS đúng môi trường, `cdn-staging-cf.hrws.cloud` cho staging và `cdn-cf.hrws.cloud` cho production. Trong report, ảnh gõ cùng dòng chữ (ví dụ `Evidence ![](img/BUG-01-step-1.png)`) được tách ra dòng riêng khi đọc để Task chèn đủ ảnh. Mô tả còn ảnh nằm trong câu bị từ chối ngay khi chạy thử.
 
 Để xem trước bằng tài khoản ZUIZUI mặc định trên staging, cấu hình `ZUIZUI_USERNAME`, `ZUIZUI_PASSWORD`, `ZUIZUI_USER_ID`, `ZUIZUI_ORG_ID` và nếu cần `ZUIZUI_COMPANY` trong `.env.zuizui.local`. Chế độ này chỉ đọc, không lưu phiên, không cấp mã duyệt và không ghi đè `plan.json`. Đặt `REPORT` và `PARENT` như hướng dẫn dưới đây trước khi chạy.
 
 ```sh
 npm run bug:log -- --report "$REPORT" --parent "$PARENT" --staging-default
 ```
+
+### Quản lý phiên Task
+
+Chọn môi trường theo **đích ghi bug**. Các lệnh dưới dùng chung phiên với `bug:log` và `bug:cleanup`. Thay `production` bằng `staging` cho BOT Zuizui. Chế độ `--staging-default` luôn tách riêng.
+
+```sh
+npm run auth:status -- --env production
+npm run auth:login -- --env production
+# Chỉ khi muốn xoá phiên trên máy
+npm run auth:logout -- --env production
+```
+
+- `status` kiểm tra phiên bằng yêu cầu chỉ đọc tới Task khi có cache, không mở trình duyệt hay đăng nhập. Mã thoát 0 là hợp lệ, 2 là thiếu phiên hoặc cần đăng nhập lại, 1 là lỗi cần kiểm tra. Quyền dự án được kiểm tra riêng khi lập kế hoạch.
+- `login` dùng lại phiên hợp lệ, nếu cần sẽ đăng nhập và lưu lại sau khi khớp user ID và org ID. Production mở Chromium để QC xác minh Cloudflare khi được yêu cầu trong tối đa 5 phút. Không tự động giải xác minh.
+- Cache nằm ngoài Git trong thư mục tạm riêng của tài khoản hệ điều hành (0700), file 0600 tách theo origin, tổ chức và người dùng. `logout` xoá cache tương ứng trên máy, không thu hồi phiên ở máy khác. Không chuyển file phiên giữa các máy.
+
+### Lập báo cáo và duyệt ghi
 
 Chạy `node --test scripts/bug-bot/test/*.test.js` để kiểm tra cục bộ với Chromium. Tạo báo cáo từ một trong hai nguồn sau. Với Platform, đặt `PLATFORM_RUN` trỏ tới thư mục chứa `results.json` và `artifacts/`.
 
@@ -414,7 +431,9 @@ ZUIZUI_BOT_USER_ID=<user-id>
 ZUIZUI_BOT_ORG_ID=<org-id>
 ```
 
-Production chỉ dùng tổ chức DEMO sau khi kiểm thử staging đạt yêu cầu. Dùng `.env.haraworks.local`, đổi tiền tố thành `HARAWORKS_BOT_` và thay COMPANY bằng ORG_CODE=DEMO.
+**Production SCF là đích chính thức để giao bug cho DEV.** Các lệnh auth production và bug:log với link HaraWorks mặc định dùng `HRW_TASK_ORG=SCF`. Cấu hình trong `.env.haraworks.local` theo [.env.haraworks.example](.env.haraworks.example). Đặt `HARAWORKS_BOTQC_ROLE=QC`, `HARAWORKS_BOTQC_ORG_CODE=SCF`, khai báo USERNAME, PASSWORD, USER_ID và ORG_ID cùng tiền tố `HARAWORKS_BOTQC_`. BOT vẫn đối chiếu hai ID, quyền thành viên, đúng task function, [QC] và [DEV]. Thiếu cấu hình thì dừng.
+
+Để thử nghiệm DEMO khi được phép, đặt `HRW_TASK_ORG=DEMO` riêng cho từng lệnh auth và bug:log. DEMO dùng `HARAWORKS_BOT_*` với ORG_CODE=DEMO, có thể dùng ROLE=admin nếu được duyệt. Hai tổ chức dùng cache riêng. Không dùng chung mã duyệt. Xem [skill log-bug](skills/log-bug/SKILL.md).
 
 ```sh
 npm run bug:log -- --report "$REPORT" --parent "$PARENT"

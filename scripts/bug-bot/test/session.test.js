@@ -85,7 +85,7 @@ test('đọc hết trang và chặn cursor lặp', async () => {
   await assert.rejects(completeChildren({listChildren:() => listChildren()},'f'));
 });
 
-test('không mở trình duyệt nếu production ngoài DEMO', async t => {
+test('không mở trình duyệt nếu production ngoài SCF và DEMO', async t => {
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(),'session-test-'));
   t.after(() => fs.rmSync(cacheDir,{recursive:true,force:true}));
   await assert.rejects(openSession(parseParent('https://tasks.haraworks.vn/task/me/f'), {
