@@ -19,34 +19,8 @@ const RUN = process.env.LND_RUN || runStamp();
 // Ảnh đại diện môn học: .png đúng kích thước 352 x 198.
 const SUBJECT_COVER_IMAGE = resolve(__dirname, 'lnd/subject-cover-352x198.png');
 
-// A1. Dữ liệu AITEST cố định trên staging, chỉ dùng cho case đọc. KHÔNG sửa.
-const FIXED = Object.freeze({
-  subject: Object.freeze({
-    id: '6b137828d353dd20cdacd8d9',
-    code: 'AITEST-MH-01',
-    name: 'AITEST Môn học 01',
-    status: 'Ẩn',
-    versions: Object.freeze(['05/12/2026 09:45', '05/12/2026 09:51']),
-    lessons: Object.freeze(['AITEST Bài 1 - Văn bản', 'AITEST Bài 2 - PDF', 'AITEST Bài 3 - Video link (v2)']),
-    exam: 'AITEST Đề trong môn 01',
-    minScore: '50',
-  }),
-  learningTurn: Object.freeze({
-    id: '6b137ba57765e72de23ea4ad',
-    status: 'Đã hoàn thành',
-    result: 'Đạt',
-    score: '100',
-  }),
-  rating: Object.freeze({
-    content: 'AITEST đánh giá thử nghiệm',
-    stars: 4,
-    type: 'Đánh giá môn học',
-  }),
-  exam: Object.freeze({
-    name: 'AITEST Đề thi 01',
-    code: 'AITEST DT',
-  }),
-});
+// Chỉ dùng để bảo vệ môn cũ khỏi cleanup. Các ca đọc tự chọn dữ liệu khi chạy.
+const PROTECTED_SUBJECT_ID = '6b137828d353dd20cdacd8d9';
 
 // Ô "Mã môn học" chỉ nhận tối đa 20 ký tự, nên không dùng được AITEST-MH-TMP-<RUN> (26 ký tự).
 // Mã rút gọn: AITEST-<chữ cái><RUN> = 20 ký tự. T/U/V: môn nháp tạm W-01/W-02/W-03, E: môn E2E.
@@ -82,7 +56,7 @@ module.exports = {
   RUN,
   runStamp,
   SUBJECT_COVER_IMAGE,
-  FIXED,
+  PROTECTED_SUBJECT_ID,
   SUBJECT_CODE_MAX_LENGTH,
   TEMP_SUBJECT,
   E2E,

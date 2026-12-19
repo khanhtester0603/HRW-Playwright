@@ -5,7 +5,7 @@ const { login } = require('../environments/staging/pages/login-page');
 const {
   main, openSubjectMoreMenu, readVersionHistory, searchSubjects, subjectStatusText,
 } = require('../environments/staging/pages/LND/lnd-pages');
-const { FIXED, LND_BASE_URL, runStamp } = require('./lnd-data');
+const { PROTECTED_SUBJECT_ID, LND_BASE_URL, runStamp } = require('./lnd-data');
 
 const STAGING_ORIGIN = 'https://ic.zuizui.io';
 const CDN_ORIGINS = new Set([appOrigin, loginOrigin, STAGING_ORIGIN]);
@@ -194,7 +194,7 @@ function verifyListRow(row, currentRun, oldestRecentRun) {
   const match = SUBJECT_PATH.exec(link.pathname);
   if (!match || link.href !== `${STAGING_ORIGIN}${link.pathname}`) return { reason: 'detail-link' };
   const [, view, id] = match;
-  if (id === FIXED.subject.id) return { reason: 'fixed-subject' };
+  if (id === PROTECTED_SUBJECT_ID) return { reason: 'fixed-subject' };
   const draft = view === 'edit';
   const validLabel = draft ? row.nameLabels.join(' ') === 'Bản nháp'
     : row.nameLabels.length === 0 || row.nameLabels.join(' ') === 'Có bản nháp';

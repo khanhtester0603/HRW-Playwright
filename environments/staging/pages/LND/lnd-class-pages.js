@@ -66,12 +66,11 @@ class ClassManagementPage {
   }
 
   classStatus(status) {
-    return exactText(this.content, status);
+    return this.content.locator('.class-status').and(exactText(this.page, status));
   }
 
   responsiblePerson(name) {
-    return exactText(this.content, 'Người phụ trách').locator('xpath=..')
-      .filter({ has: exactText(this.page, name) });
+    return exactText(this.content.locator('.class-lecturer-info'), name);
   }
 
   learnerTabCount(count) {
@@ -206,6 +205,14 @@ async function selectLessonDate(page, drawer, date) {
   await calendar.getByRole('gridcell', { name: target.toDateString(), exact: true }).click();
 }
 
+async function enterClockTime(input, value) {
+  await input.click();
+  await input.fill(value);
+  await input.press('Enter');
+  await input.press('Tab');
+  await expect(input).toHaveValue(value);
+}
+
 class EditScheduleDrawer {
   constructor(page) {
     this.page = page;
@@ -239,8 +246,8 @@ class EditScheduleDrawer {
     await subjectCombobox(form).click();
     await this.page.getByRole('option', { name: session.subject, exact: true }).click();
     await selectLessonDate(this.page, form, session.date);
-    await timeInput(lessonTimePicker(this.page, form, 'Thời gian bắt đầu')).fill(session.start);
-    await timeInput(lessonTimePicker(this.page, form, 'Thời gian kết thúc')).fill(session.end);
+    await enterClockTime(timeInput(lessonTimePicker(this.page, form, 'Thời gian bắt đầu')), session.start);
+    await enterClockTime(timeInput(lessonTimePicker(this.page, form, 'Thời gian kết thúc')), session.end);
     await button(form, 'Thêm tiết học').click();
     await expect(form).toBeHidden();
     await expect(this.session(session.drawerTime)).toBeVisible();
@@ -266,13 +273,14 @@ class EditLessonDrawer {
     await expect(this.end).toHaveValue(end);
   }
 
-  // The E2 time-menu option selector still needs staging verification.
+  async setDate(date) {
+    await selectLessonDate(this.root.page(), this.root, date);
+    await expect(this.root.locator('.date__Time__Picker__Custom__V2__item--stringDate')).toHaveText(date);
+  }
+
   async setTime(session) {
-    for (const [picker, value] of [[this.startPicker, session.start], [this.endPicker, session.end]]) {
-      await timeInput(picker).click();
-      const options = picker.locator('.hrv-date-time-picker-input-menu-item');
-      await exactText(options, value).filter({ visible: true }).click();
-    }
+    await enterClockTime(this.start, session.start);
+    await enterClockTime(this.end, session.end);
     await this.expectTime(session);
   }
 
@@ -308,11 +316,11 @@ class DuplicateScheduleDialog {
   }
 
   otherSessionLink(row) {
-    return row.getByText(/^(?:và )?\d+ buổi khác$/);
+    return row.locator('.lnd-schedule-conflict__more');
   }
 
   async close() {
-    await button(this.root, 'Đóng').click();
+    await this.root.locator('.hrv-modal-header .hrv-close').click();
     await expect(this.root).toBeHidden();
   }
 

@@ -56,10 +56,10 @@ test.describe('LnD chứng nhận', () => {
     expected: 'Chứng nhận dùng mẫu mặc định hiện đúng môn và trạng thái Đang sử dụng, sau khi xóa không còn trong danh sách.',
   })] }, async ({ page }) => {
     test.skip(!subjectId, 'Không tạo được môn tạm');
+    const drawer = page.locator('.drawerAddCertificate.hrv-drawer-open');
     await stepWithShot(page, 'Chọn môn cần đạt và nhập mô tả chứng nhận', async () => {
       await gotoLnd(page, '/lnd/certificate');
       await page.getByText('Thêm chứng nhận', { exact: true }).first().click();
-      const drawer = page.locator('.drawerAddCertificate.hrv-drawer-open');
       await expect(drawer).toBeVisible();
 
       await drawer.getByRole('textbox').first().fill(CERTIFICATE_NAME);

@@ -227,12 +227,22 @@ khi giao `page` cho test. Mỗi test dùng phiên trình duyệt riêng, nhưng 
 phía máy chủ vẫn thuộc cùng tài khoản. Khi các case sửa cùng dữ liệu tài
 khoản, chạy tuần tự với `npm run test:zuizui -- --workers=1`.
 
-Các case E2 của bộ kiểm tra trùng lịch LnD (TL-03/TL-18, TL-04, TL-05,
-TL-07-X, TL-07-Esc và TL-06) đăng nhập bằng tài khoản admin của role `default`.
+### Trùng lịch học viên LnD trên staging
+
+```sh
+node --test scripts/lnd-schedule.test.js
+npx playwright test tests/staging/lnd/duplicate-schedule.spec.js --project=staging --workers=1
+```
+
+Nếu không đặt `LND_DUPLICATE_SCHEDULE_FIXTURE`, bộ test dùng các lớp QA B9 và STATUS của Tiên Học Lễ trên `https://ic.zuizui.io` theo [fixture tháng 1](fixtures/lnd-schedule.js). Từ 00 giờ ngày 12/01/2027 theo giờ Việt Nam, fixture tự ngừng chạy. Biến trên nhận đường dẫn file JSON riêng và thay thế toàn bộ fixture mặc định. Xem cấu trúc và điều kiện từng case trong [spec](tests/staging/lnd/duplicate-schedule.spec.js).
+
+Chạy tuần tự và tránh sửa các lớp này trong lúc chạy. Với fixture mặc định, TL-06, TL-11 và TL-19 lưu thay đổi thật rồi đọc lại để khôi phục giờ ban đầu. Nếu tiến trình bị ngắt, kiểm tra B9-TARGET ngày 12/01/2027 (19:00–20:00) và STATUS-TARGET ngày 13/01/2027 (14:00–15:00). Các case cảnh báo dùng tài khoản admin `default`.
+
+Fixture mặc định có lớp chưa bắt đầu và lớp đã gỡ học viên. TL-09 lớp nháp cần dữ liệu riêng. TL-14 chọn nhánh năm tương ứng ngày chạy. TL-20 cần lớp nguồn còn NV-A, lịch đối chứng B9 và cấu hình hộp thư.
 
 - Role `nv_a` (học viên) dùng `ZUIZUI_NV_A_USERNAME`, `ZUIZUI_NV_A_PASSWORD` và tùy chọn `ZUIZUI_NV_A_COMPANY` để kiểm tra hộp thư trong TL-20.
 - Role `nv_b` chỉ dùng cho case cần quyền của quản lý lớp không phải admin. Case cần role này sẽ được bỏ qua nếu thiếu `ZUIZUI_NV_B_USERNAME` hoặc `ZUIZUI_NV_B_PASSWORD`. Có thể đặt thêm `ZUIZUI_NV_B_COMPANY`.
-- Khi không có `ZUIZUI_NV_A_COMPANY` / `ZUIZUI_NV_B_COMPANY`, cả hai role dùng `ZUIZUI_COMPANY` (mặc định "Tiên Học Lễ") để chọn công ty ở màn hình chọn công ty. `LND_DUPLICATE_SCHEDULE_FIXTURE` trỏ tới fixture QA của bộ kiểm tra.
+- Khi không có `ZUIZUI_NV_A_COMPANY` / `ZUIZUI_NV_B_COMPANY`, cả hai role dùng `ZUIZUI_COMPANY` (mặc định "Tiên Học Lễ") để chọn công ty ở màn hình chọn công ty.
 
 ### Tài khoản HaraWorks theo role
 
@@ -251,8 +261,7 @@ Trong platform, chọn **Trang chủ Haraworks** để chạy case đăng nhập
 
 Test nằm trong `tests/staging/lnd/`, đăng nhập bằng role `default` của
 `.env.zuizui.local` (đổi bằng biến `LND_ROLE`). Helper chung ở
-`environments/staging/pages/LND/lnd-pages.js`, ID dữ liệu AITEST cố định ở
-`fixtures/lnd-data.js`. Mọi dữ liệu tạo mới có tiền tố `AITEST` và hậu tố
+`environments/staging/pages/LND/lnd-pages.js`. Các ca ghi tạo dữ liệu có tiền tố `AITEST` và hậu tố
 `RUN=yyyyMMddHHmm` (đặt cố định bằng biến `LND_RUN`).
 
 Để dọn môn tạm còn sót trước nhóm D1 hoặc D3, đặt `LND_RUN` của lượt tạo môn,
@@ -293,11 +302,18 @@ và đọc dữ liệu. Hãy chạy khi các lượt test LnD đã kết thúc.
 | Nhóm | File | Tag | Ghi chú |
 | --- | --- | --- | --- |
 | Smoke | `smoke.spec.js` | `@lnd-smoke` | Chỉ đọc |
-| Đọc dữ liệu AITEST | `read-aitest.spec.js` | `@lnd-read` | Chỉ đọc |
+| Đối chiếu dữ liệu hiện có | `read-aitest.spec.js` | `@lnd-read` | Chỉ đọc, tự chọn mẫu |
 | Môn nháp tạm (D1) | `draft-subject.spec.js` | `@lnd-write` | Tạo rồi xoá |
 | Chứng nhận (D3) | `certificate.spec.js` | `@lnd-write` | Tạo rồi xoá |
 | Form đề thi (D4) | `exam-form.spec.js` | `@lnd-write` | Đóng không lưu |
 | Học viên E2E (D2) | `e2e-learner.spec.js` | `@persistent`, `@lnd-persistent` | Để lại dữ liệu |
+
+Chạy riêng R-01 đến R-06 bằng `npx playwright test tests/staging/lnd/read-aitest.spec.js --project=staging --workers=1`.
+Các ca này chọn mẫu từ phản hồi mà giao diện tải trong lần chạy, không cần tạo sẵn môn hay đề thi có mã cụ thể.
+Cần có môn nhiều phiên bản kèm bài học và đề thi, lượt đã đạt, lượt dùng bản cũ của môn đang hiển thị,
+nhận xét môn học tìm được theo nội dung, đề thi có mã và dữ liệu Top 10 theo năm.
+Nếu trang dữ liệu đang xét thiếu mẫu phù hợp, ca kiểm thử sẽ báo lỗi điều kiện dữ liệu.
+ID được bảo vệ trong `fixtures/lnd-data.js` chỉ dùng khi dọn dữ liệu.
 
 `npm test` không chạy LnD. Chạy riêng bằng `npm run test:lnd`, lệnh này bỏ
 qua nhóm `@persistent`. Nhóm D2 tạo một môn và một lượt học không xoá được,

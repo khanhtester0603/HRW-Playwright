@@ -1,8 +1,8 @@
 # Module Học Tập (LnD) – Tổng hợp tính năng
 
 - **URL:** https://ic.zuizui.io/lnd (vào là chuyển tới `/lnd/dashboard`)
-- **Môi trường:** Staging (org THL), tài khoản quyền ADMIN. Tài khoản cụ thể và trình duyệt dùng khi khảo sát: **Cần kiểm lại** (ghi để người khác tái hiện được, không ghi mật khẩu).
-- **Ngày khảo sát:** 04/12/2026 (lượt 1, chỉ đọc) và 05/12/2026 (lượt 2, có ghi dữ liệu); 06/12/2026 chạy script Playwright (lượt 3). Tài liệu cập nhật ngày 06/12/2026 theo góp ý review và kết quả chạy script.
+- **Môi trường:** Staging, công ty Tiên Học Lễ (THL). Lượt 1–3 dùng ADMIN, chưa ghi nhận trình duyệt. Lượt 4 dùng Playwright với Chromium 145.0.7632.6, tài khoản `default` (ADMIN) và `nv_b` (NV-B).
+- **Ngày khảo sát:** 04–06/12/2026 và 19/12/2026. Các kết quả có ghi ngày phản ánh dữ liệu tại thời điểm kiểm tra.
 - **Cách khảo sát:**
   - Lượt 1: Playwright chỉ đọc. Đã mở mọi trang trong menu, các form tạo mới (không lưu) và một số trang chi tiết.
   - Lượt 2 (05/12/2026): tạo **dữ liệu test có tiền tố `AITEST`** trên staging (môn học, đề thi, lượt học, đánh giá, chứng nhận), dùng chính tài khoản admin làm người phụ trách và học viên. Đã đi luồng ghi chính của một môn **Tự học**:
@@ -13,6 +13,7 @@
     5. Dọn dẹp **một phần**: một số dữ liệu không xoá được và vẫn còn trên staging (xem đầu mục 12).
   - Lượt 3 (06/12/2026): chạy script Playwright của Emnis-AutoQC (`tests/staging/lnd/`, branch `LND-Script-Test`) gồm smoke chỉ đọc và luồng học viên end-to-end trên môn AITEST mới tạo.
   - Không sửa dữ liệu không phải AITEST, không gán học viên khác. Danh sách dữ liệu đã tạo ở mục 12; các luồng chưa làm ở mục 13.
+  - Lượt 4 (19/12/2026): khảo sát menu, lớp học, người hướng dẫn, form môn học và đề thi, phiên bản và báo cáo. Không nhập mã hay tên môn mới, không bấm lưu, không học hoặc thi. Đối chiếu kết quả Playwright ở mục 12.
 
 > Các con số (số môn, số lớp…) trong tài liệu là dữ liệu staging tại thời điểm khảo sát, chỉ để minh hoạ quy mô.
 
@@ -24,6 +25,7 @@ Các khẳng định về **hành vi hệ thống** được gắn nhãn mức �
 |---|---|
 | **[KC]** | Đã kiểm chứng bằng thao tác thật với dữ liệu AITEST ở lượt 2. |
 | **[KC, script 06/12/2026]** | Đã kiểm chứng khi chạy script Playwright ngày 06/12/2026 (lượt 3). |
+| **[KC 19/12]** | Quan sát trực tiếp trên staging ngày 19/12/2026. Với form, chỉ xác nhận các trường hiển thị. |
 | **[UI]** | Đọc từ giao diện, nhãn hoặc dòng hướng dẫn (hint) trên form, **chưa thử** thao tác. |
 | **[SL]** | Suy luận, chưa có bằng chứng trực tiếp. |
 | **Cần kiểm lại** | Thông tin cần mở lại staging để xác nhận. |
@@ -34,7 +36,7 @@ Tham chiếu chéo dạng "mục 11.1.2" nghĩa là mục 11.1, ý thứ 2.
 
 ## 1. Cấu trúc menu
 
-Menu trái chia theo **vai trò** người dùng. [SL] Mỗi tài khoản chỉ thấy những nhóm menu mà mình có quyền: cả hai lượt khảo sát chỉ dùng tài khoản ADMIN (thấy đủ các nhóm dưới đây), chưa kiểm với tài khoản không phải admin (xem mục 13).
+[KC 19/12] Bảng dưới mô tả 8 nhóm menu của ADMIN. Trên cùng trang Tổng quan, NV-B chỉ thấy **Học viên** và **Người hướng dẫn**. Trang Người hướng dẫn của NV-B có hai tab Tổng quan và Người hướng dẫn, không hiện Thiết lập. Chưa xác định điều kiện cấp từng quyền. Việc ẩn menu chưa đủ để kết luận về quyền truy cập qua URL.
 
 | Nhóm menu | Trang | Đường dẫn |
 |---|---|---|
@@ -133,6 +135,7 @@ Ví dụ [KC]: môn vừa tự lưu nháp có đồng thời Bản nháp / Chưa
 - **Thông tin lượt học:** trạng thái, lớp học, ngày bắt đầu, phiên bản môn, tổng thời gian học.
 - **Thông tin môn học:** đối tượng cần học, hình thức, nhóm, phiên bản mới nhất, điểm trung bình cần đạt.
 - URL chi tiết theo lượt học: `/lnd/course/:learningTurnId`. Nút **Tiếp tục học** mở trang học bài. Nếu môn đã có phiên bản mới hơn, có link **Xem phiên bản mới nhất**.
+- [KC 19/12] Từ lượt học cũ của AITEST-MH-01, liên kết trên mở `/lnd/course/latest_version/6b1f74b8f74615480c51ee29`. Trang đích ghi “Bạn đang xem phiên bản mới nhất”, thời điểm 14/12/2026 11:46:48 và có Bài 3. Chi tiết lượt học cũ vẫn không có Bài 3.
 - **Cần kiểm lại:** `:id` trong `/lnd/course/subject/:id` là ID môn gốc hay ID phiên bản (liên quan mục 11.3.4), và khi nào hệ thống dẫn vào URL theo môn, khi nào vào URL theo lượt học.
 - **Trang học bài** (`/lnd/course/learn?learningTurnId=...&lessonId=...` hoặc `&examId=...`) [KC]:
   - Cột trái là danh sách bài học và đề thi. Bài đã xong có dấu tick xanh.
@@ -144,7 +147,7 @@ Ví dụ [KC]: môn vừa tự lưu nháp có đồng thời Bản nháp / Chưa
     - [KC, script 06/12/2026] Hộp thoại có nút "Đóng" và nút X; bấm Đóng thì tắt, không gửi đánh giá. Hộp thoại tự mở lại mỗi lần vào màn đề thi cho tới khi học viên gửi đánh giá. Gửi đánh giá: chọn sao, nhập ô "Nhập đánh giá...", bấm "Gửi đánh giá" (API `lnd/rating/comment`).
 
 ### 3.5 Lớp học của tôi (`/lnd/classes/me`)
-- Lọc Đã học hoặc Đã kết thúc. Tìm theo tên lớp. **Cần kiểm lại** nhãn "Đã học": gần nghĩa với "Đã kết thúc", có thể là "Đang học"; nếu UI đúng như vậy thì đây là nhãn gây khó hiểu.
+- [KC 19/12] ADMIN thấy tiêu đề nhóm **Đã học**, thẻ lớp có trạng thái **Đã kết thúc**. Đây là hai cấp thông tin khác nhau. Có ô tìm theo tên lớp. NV-B thấy “Chưa có dữ liệu lớp học”.
 - Mỗi thẻ lớp ghi tên lớp, môn học, thời gian học và nút "Vào lớp".
 
 ### 3.6 Lộ trình của tôi (`/lnd/learning-path/me`)
@@ -189,7 +192,7 @@ Ví dụ [KC]: môn vừa tự lưu nháp có đồng thời Bản nháp / Chưa
 | Trang | Nội dung |
 |---|---|
 | **Tổng quan giảng viên** (`/lnd/dashboard/lecturer`) | Số liệu: Môn phụ trách, Lớp đang dạy, Kỳ thi đang phụ trách. Danh sách lớp đang dạy và môn phụ trách. Mục **Kỳ thi có câu tự luận chưa chấm** ghi số bài chưa chấm trên tổng số bài, kèm nút **Chấm ngay**. Mục **Lịch dạy sắp tới**. |
-| **Lớp của tôi** (`/lnd/classes/lecturer`) | Lọc Đã dạy hoặc Đã kết thúc (**Cần kiểm lại** nhãn "Đã dạy", tương tự mục 3.5). Thẻ lớp gồm môn học, thời gian và nút "Vào lớp". |
+| **Lớp của tôi** (`/lnd/classes/lecturer`) | [KC 19/12] ADMIN thấy các nhóm **Đang dạy**, **Đã dạy**, **Đã hủy**. Nhóm Đang dạy có cả thẻ lớp **Chưa bắt đầu**. Mỗi thẻ có tên lớp, môn học, thời gian và nút “Vào lớp”. |
 | **Môn phụ trách giảng dạy** (`/lnd/subjects/lecturer`) | Thẻ môn gồm hình thức, số lượt học, đánh giá và nút "Xem chi tiết". |
 | **Kỳ thi tôi phụ trách** (`/lnd/exam/lecturer`) | Tab Chờ thi, Đang mở thi, Hết thời gian mở thi, Đã kết thúc, Tất cả. Cột: Kỳ thi, Đề thi, Nguồn, Thời gian tạo, Thời gian mở thi, Số học viên, Trạng thái (có trạng thái "Chưa tạo" cho kỳ thi từ lớp). |
 
@@ -197,7 +200,7 @@ Ví dụ [KC]: môn vừa tự lưu nháp có đồng thời Bản nháp / Chưa
 
 ## 6. Người hướng dẫn (`/lnd/mentor`)
 
-Trang có 3 tab:
+Với ADMIN, trang có 3 tab (đối chiếu NV-B tại mục 1):
 
 1. **Tổng quan** (`tabId=0`): đang hiện "Chức năng đang phát triển" (mục 11.4.1).
 2. **Người hướng dẫn** (`tabId=1`), là "vai trò của tôi":
@@ -218,7 +221,7 @@ Trang có 3 tab:
 - **Tạo môn học** (`/lnd/create`) qua 2 bước:
   1. **Thiết lập chung:** Mã môn học\* (tối đa 20 ký tự, [KC, script 06/12/2026]), Tên môn học\*, Ảnh đại diện\* (.jpeg/.png, 352×198, có bước cắt ảnh), Người phụ trách\* (mặc định là người tạo), Hình thức học\* (Tự học hoặc Cần mở lớp), Nhóm, Đối tượng cần học, Danh mục, Mô tả\*, File đính kèm (tổng dung lượng tối đa 100MB).
      - **Cấu hình** khi chọn Tự học: Môn tiên quyết, Giới hạn thời gian học, Khoá chức năng học lại nếu không đạt, Hiển thị thông tin mở rộng khi hoàn thành môn học, Mở khóa toàn bộ bài học, Cho phép cấp quản lý chỉ định môn học này cho nhân viên cấp dưới.
-     - **Cấu hình** khi chọn Cần mở lớp: **Cần kiểm lại** (chưa ghi nhận có hay không).
+     - **Cấu hình** khi chọn Cần mở lớp: [KC 19/12] Khi chọn hình thức này trên form mới, phần Cấu hình hiện **Môn tiên quyết** và **Hiển thị thông tin mở rộng khi hoàn thành môn học**.
      - **Tự lưu nháp** [KC]: chỉ cần nhập Mã và Tên là bản ghi đã được tạo (Bản nháp / Chưa xuất bản / Ẩn), URL chuyển sang `/lnd/edit/:id`, nút Hủy đổi thành **Xóa**. [KC, script 06/12/2026] Bấm Xóa ở môn nháp xoá thật (API DELETE trả 200, môn biến mất khỏi danh sách). Bấm Tiếp tục, thêm hay xoá bài cũng lưu nháp (API `lnd/subject/post`). Rủi ro để lại môn nháp rác: mục 11.2.1.
   2. **Thiết lập nội dung:** các nút **Thêm phân loại** (nhóm bài), **Thêm bài học**, **Thêm đề thi**. [UI] Phải có ít nhất 1 bài học hoặc 1 đề thi mới xuất bản được. Khi chưa có đề thi, hệ thống ghi "Học viên sẽ tự động đạt 100 điểm khi hoàn thành tất cả bài học". Khi đã có đề thi thì có ô **Điểm tối thiểu để hoàn thành môn học** (/100) và tổng **Thời lượng học** tự cộng.
      - Mỗi bài/đề có 4 nút: Chỉnh sửa, Nhân bản, Xóa (có xác nhận), Thêm nội dung (chèn phân loại/bài/đề ngay sau).
@@ -271,6 +274,15 @@ Trang có 3 tab:
   - Thông tin chung gồm người phụ trách, thời gian, số học viên đã đăng ký trên sĩ số tối đa, **thời gian đóng đăng ký/chỉ định**, môn học kèm giảng viên và phiên bản.
   - **Lịch học** theo tiết: thời gian, môn, hình thức (Online…), ghi chú, trạng thái, **Điểm danh** (x/y) và nút "Quản lý".
 
+#### Cảnh báo trùng lịch học viên
+
+Ghi nhận trên staging Tiên Học Lễ ngày 19/12/2026 với các lớp QA B9 và STATUS.
+
+- Khi cập nhật lịch, lớp nguồn **Chưa bắt đầu** có học viên chung và trùng giờ sẽ xuất hiện trong cảnh báo. Người đã bị gỡ khỏi danh sách học viên và chỉ còn phụ trách lớp nguồn không tạo cảnh báo trong tình huống đã thử.
+- Hộp thoại xếp học viên theo số buổi trùng giảm dần. Dòng học viên hiển thị buổi sớm nhất. Bấm **1 buổi khác** để xem buổi còn lại. Rê chuột chưa mở chi tiết như kỳ vọng của TL-04. Cần xác nhận thiết kế cho thao tác này.
+- **Quay lại chỉnh sửa** giữ thay đổi trong biểu mẫu. **Tiếp tục** cho phép lưu dù trùng lịch.
+- NV-B mở được lịch và biểu mẫu chỉnh sửa từ liên kết trực tiếp tới lớp B9 do mình phụ trách. Đường dẫn danh sách quản lý lớp chuyển sang `/permission` với tài khoản này.
+
 ### 7.3 Quản lý lộ trình học (`/lnd/learning-path/manager`)
 - Tab: Tất cả, Nháp, Đang sử dụng, Ngưng sử dụng.
 - Cột: Lộ trình, Người phụ trách, Trạng thái, Số môn học, Cập nhật lần cuối, Ngày tạo.
@@ -306,7 +318,7 @@ Trang có 3 tab:
 ### 7.6 Quản lý đề thi (`/lnd/exam/manager`)
 - Cột: Mã, Tên, Thời gian làm bài (phút), Người phụ trách, Ngày tạo, Cập nhật lần cuối. [KC, script 06/12/2026] Có ô tìm kiếm.
 - **Tạo đề thi** (hộp thoại lớn). [KC, script 06/12/2026] Form **không tự lưu**: điền rồi đóng thì không có request ghi nào.
-  - Mã đề thi\*, Điểm đạt\* (/100), Thời gian làm bài, Người phụ trách\* ([KC, script 06/12/2026] không điền sẵn, phải chọn). **Cần kiểm lại** tên và vị trí trường Tên đề thi (danh sách có cột Tên và đề AITEST có tên "AITEST Đề thi 01", nhưng form chưa ghi nhận trường này).
+  - Mã đề thi\*, Điểm đạt\* (/100), Thời gian làm bài, Người phụ trách\* ([KC, script 06/12/2026] không điền sẵn, phải chọn). [KC 19/12] Phần đầu form có ô **Tên đề thi** và **Mô tả ngắn (không quá 200 ký tự)** trước ô thời gian làm bài.
   - Có **Chia điểm tự động** và bộ đếm số câu hỏi và điểm đã thiết lập (x/100).
   - Nội dung thi: **Thêm phân đoạn**, **Thêm câu hỏi**, **Thêm nhóm câu hỏi ngẫu nhiên**.
   - **Loại câu hỏi:** Trắc nghiệm, Trắc nghiệm nhiều đáp án, Đúng/Sai, Tự luận, Điền từ, Ghép đôi (có đáp án nhiễu). Có thể **thêm câu hỏi từ Excel**.
@@ -360,7 +372,7 @@ Trang có 3 tab:
 | **Giảng viên** (`/lnd/report/lecture`) | Chuyên môn, số lớp giảng dạy, tổng giờ dạy, số lượt học viên, đánh giá trung bình, ngày phát sinh lớp cuối, trạng thái. |
 | **Môn học** (`/lnd/report/subject`) | Người phụ trách, trạng thái, ngày tạo và cập nhật, số lượt học phát sinh, **tỉ lệ đạt**, đánh giá trung bình, ngày tạo lượt học cuối. |
 | **Chứng nhận** (`/lnd/report/certificate`) | Phân loại, môn cần đạt, số nhân viên có thể đạt hiện tại, Đã đạt (%) và Chưa đạt (%). Có giá trị Đã đạt vượt 100% (mục 11.1.5). |
-| **Người hướng dẫn** (`/lnd/report/mentor`) | Trên staging trang **hiển thị trống**, không có nội dung. Kiểm tra lại ngày 05/12/2026 vẫn trống (mục 11.1.4). |
+| **Người hướng dẫn** (`/lnd/report/mentor`) | Trên staging trang **hiển thị trống**, không có nội dung. [KC 19/12] Vùng nội dung chính vẫn trống sau 10 giây với ADMIN. |
 
 ---
 
@@ -383,7 +395,7 @@ Trang có 3 tab:
 
 > Nhận xét: nhóm Xem báo cáo có quyền **"Lộ trình học"** nhưng menu Báo cáo không có trang báo cáo lộ trình học (mục 11.3.3).
 
-**Chưa rõ** (chưa kiểm, xem mục 13):
+**Chưa rõ** (đã đối chiếu menu ở mục 1, còn kiểm tra quyền thực tế ở mục 13):
 - Quyền nào cho phép truy cập menu **Thiết lập** và **Phân quyền**: bảng quyền trên không có mục tương ứng.
 - Nhóm menu **Học viên**, **Quản lý trực tiếp**, **Giảng viên** hiển thị theo điều kiện gì (ví dụ theo cơ cấu tổ chức hay theo phân công giảng viên); bảng quyền không có các mục này.
 
@@ -403,7 +415,7 @@ Trang có 3 tab:
 
 ## 11. Ghi nhận và điểm cần lưu ý khi test
 
-Chia 4 nhóm: 11.1 Lỗi, 11.2 UX và rủi ro thao tác, 11.3 Cần xác nhận nghiệp vụ, 11.4 Chưa phát triển. Trong mỗi nhóm, sắp theo mức độ giảm dần; các ý thêm sau (từ lượt 3) đánh số nối tiếp để giữ nguyên tham chiếu cũ. Ô "Bằng chứng" ghi những gì đã có trong lượt khảo sát; ảnh chụp và request/response cụ thể **cần bổ sung** khi báo lỗi.
+Chia 4 nhóm: 11.1 Lỗi, 11.2 UX và rủi ro thao tác, 11.3 Cần xác nhận nghiệp vụ, 11.4 Chưa phát triển. Trong mỗi nhóm, sắp theo mức độ giảm dần; các ý thêm sau (từ lượt 3) đánh số nối tiếp để giữ nguyên tham chiếu cũ. Khi báo lỗi cần bổ sung ảnh chụp và request/response đã loại bỏ thông tin nhạy cảm.
 
 ### 11.1 Lỗi
 
@@ -425,13 +437,14 @@ Chia 4 nhóm: 11.1 Lỗi, 11.2 UX và rủi ro thao tác, 11.3 Cần xác nhận
 
 **11.1.4 [Trung bình] Báo cáo người hướng dẫn trống** [KC]
 - Bước: mở `/lnd/report/mentor` bằng tài khoản admin.
-- Thực tế: trang trống, không có tiêu đề hay nội dung, dù có trong menu và có quyền tương ứng. Kiểm tra lại ngày 05/12/2026: vẫn trống.
+- Thực tế: trang trống, không có tiêu đề hay nội dung, dù có trong menu và có quyền tương ứng. [KC 19/12] Mở trực tiếp đường dẫn, sau 10 giây phần nội dung chính vẫn trống. Bộ smoke bỏ qua trang này.
 - Mong đợi: hiển thị báo cáo, hoặc ẩn menu nếu tính năng chưa sẵn sàng.
 
-**11.1.5 [Trung bình] Báo cáo chứng nhận: tỉ lệ "Đã đạt" vượt 100%** (quan sát lượt 1, chưa tái hiện)
+**11.1.5 [Trung bình] Báo cáo chứng nhận: tỉ lệ "Đã đạt" vượt 100%** [KC 19/12]
+- Tái hiện trên trang đầu của `/lnd/report/certificate` với ADMIN. Đối chiếu hai cột “Nhân viên có thể đạt ở thời điểm hiện tại” và “Đã đạt” thấy 4/3 (133%), 12/1 (1200%) và 6/1 (600%). Cả ba dòng đều ghi 0 chưa đạt. Cần xác nhận tử số có gồm người từng đạt nhưng hiện ngoài phạm vi xét hay không.
 - Thực tế: có dòng 4 trên 3 người là 133%, 12 trên 1 là 1.200%, vì số đã đạt lớn hơn số "nhân viên có thể đạt ở thời điểm hiện tại".
 - Mong đợi: tỉ lệ ≤100%, hoặc công thức được định nghĩa rõ. Cần làm rõ công thức hoặc báo lỗi.
-- Kiểm tra với dữ liệu AITEST ngày 05/12/2026: chứng nhận mới tạo ghi 0 có thể đạt, 0 đã đạt, nên **chưa tái hiện được**.
+- Kiểm tra với dữ liệu AITEST ngày 05/12/2026: chứng nhận mới tạo ghi 0 có thể đạt, 0 đã đạt, nên riêng mẫu này chưa tái hiện được hiện tượng.
 
 **11.1.6 [Thấp] Mã đề thi bị lọc ký tự, lưu ra mã khác ý người nhập** [KC]
 - Thực tế: ô Mã đề thi tự lọc ký tự đặc biệt (`-`, `_`, `.`) và viết hoa, khác Mã môn học (cho phép `-`). Gõ thì ký tự đặc biệt bị bỏ, dán thì ký tự đặc biệt thành khoảng trắng. Đề AITEST lưu thành `AITEST DT` (chi tiết và điểm **Cần kiểm lại**: mục 7.6).
@@ -494,7 +507,7 @@ Chia 4 nhóm: 11.1 Lỗi, 11.2 UX và rủi ro thao tác, 11.3 Cần xác nhận
 
 **11.3.5 Xoá đề thi và môn đã có lượt học:** đề thi có mục "Xóa đề thi" trong menu "⋯" ở màn Xem đề thi [KC, script 06/12/2026], chưa thử xoá thật (lượt 1 và 2 ghi nhầm là không có). Môn học đã có lượt học **không xoá được**, chỉ ẩn được [KC]. Cần xác nhận đây là thiết kế và cách dọn dữ liệu test.
 
-**11.3.6 Hiển thị % ở Báo cáo chứng nhận làm tròn về 0%:** có dòng "3 đã đạt (0%)" trong khi số có thể đạt là 946. 3/946 ≈ 0,32%, [SL] làm tròn xuống 0%. Không phải lỗi tính toán; nên cân nhắc hiển thị 1 chữ số thập phân.
+**11.3.6 Hiển thị % ở Báo cáo chứng nhận làm tròn về 0%:** có dòng "3 đã đạt (0%)" trong khi số có thể đạt là 946. 3/946 ≈ 0,32%. [KC 19/12] Cũng thấy 3/953 hiển thị 0%. [SL] Có thể do làm tròn đến phần trăm nguyên. Không phải lỗi tính toán; nên cân nhắc hiển thị 1 chữ số thập phân.
 
 ### 11.4 Chưa phát triển
 
@@ -504,13 +517,34 @@ Chia 4 nhóm: 11.1 Lỗi, 11.2 UX và rủi ro thao tác, 11.3 Cần xác nhận
 
 ## 12. Dữ liệu test đã tạo
 
+### Cách chọn mẫu hiện tại cho R-01 đến R-06
+
+Bộ [test đọc](../../tests/staging/lnd/read-aitest.spec.js) tự chọn dữ liệu khi chạy và đối chiếu giao diện với phản hồi API theo ID. R-03 so sánh lượt học cũ với bản mới nhất của cùng môn. R-06 dùng bộ lọc Năm và tra báo cáo chi tiết theo mã của một môn trong Top 10. Xem [điều kiện dữ liệu](../../README.md#bộ-test-học-tập-lnd-staging). Các ID, số liệu và kết quả bên dưới chỉ dùng để tra cứu lịch sử.
+
+### Đối chiếu ngày 19/12/2026 trước khi chuyển sang chọn mẫu động
+
+Chạy `npx playwright test tests/staging/lnd/smoke.spec.js tests/staging/lnd/read-aitest.spec.js --project=staging --workers=1` với ADMIN. **44/46 đạt** gồm 40/40 smoke và R-02 đến R-05. Hai ca còn lại dùng dữ liệu cố định trong [lnd-data.js](../../fixtures/lnd-data.js).
+
+| Ca | Kỳ vọng trước khi sửa [read-aitest.spec.js](../../tests/staging/lnd/read-aitest.spec.js) | Quan sát trên staging |
+|---|---|---|
+| R-01 | Môn Ẩn, 2 phiên bản | Dừng ở kiểm tra trạng thái vì môn **Hiển thị**. Mở lịch sử riêng thấy **3 phiên bản**, thêm bản 14/12/2026 11:46. |
+| R-06 | Môn không nằm trong Top 10 giai đoạn 01–07/12 | ID môn có trong kết quả Top 10 và tên môn xuất hiện trên giao diện. Ca dừng ở bước kiểm tra ID. Mở Báo cáo môn học riêng và tìm theo mã thấy 2 lượt phát sinh, tỉ lệ đạt 66,7%, đánh giá trung bình 4. |
+
+Hai ca thất bại khi dữ liệu mẫu đã khác giả định. Chưa thể kết luận cách hệ thống lọc môn Ẩn khỏi Top 10. Để kiểm tra giả thuyết này, cần đối chiếu cùng kỳ báo cáo với một môn có thứ hạng đã biết trước và sau khi ẩn.
+
+**Sau khi cập nhật script ngày 19/12/2026**, chạy lại riêng nhóm đọc AITEST đạt **6/6**. R-01 kiểm tra “Hiển thị” và đủ 3 mốc xuất bản. R-06 kiểm tra ID và tên môn trong API Top 10, tên môn trên giao diện, sau đó xác nhận nhãn “Hiện”, 2 lượt học và đánh giá trung bình 4 trong Báo cáo môn học. Không thay đổi dữ liệu staging.
+
+### Lịch sử dữ liệu ngày 05–06/12/2026
+
+Các trạng thái dưới đây là ảnh chụp tại thời điểm khảo sát cũ. Riêng AITEST-MH-01 xem đối chiếu mới ở trên.
+
 Tạo ngày 05/12/2026 trên staging, tài khoản admin (vừa là người phụ trách vừa là học viên).
 
-**Dữ liệu AITEST còn lại trên staging** (không xoá được hoặc chưa xoá):
+**Dữ liệu AITEST còn lại trên staging ngày 06/12/2026** (không xoá được hoặc chưa xoá):
 - Từ lượt 2: môn AITEST-MH-01 (đã ẩn) cùng 2 phiên bản, lượt học của admin trên môn đó, đánh giá 4 sao "AITEST đánh giá thử nghiệm", đề thi "AITEST Đề thi 01" (mã `AITEST DT`).
 - Từ lượt 3 (script 06/12/2026): môn AITEST-E202612061501 và AITEST-E202612061516 (đều Ẩn) cùng lượt học và đánh giá của từng môn.
 
-**Script tự động:** nằm ở `tests/staging/lnd/` (branch `LND-Script-Test`). Luồng `@persistent` mỗi lượt chạy để lại 1 môn Ẩn, 1 lượt học, 1 đánh giá; các môn tạm và chứng nhận tạm được xoá trong lượt chạy.
+**Script tự động:** nằm ở `tests/staging/lnd/` (branch `LND-Script-Test`). Luồng học viên D2 (`e2e-learner.spec.js`, `@persistent`) mỗi lượt chạy để lại 1 môn Ẩn, 1 lượt học, 1 đánh giá; các môn tạm và chứng nhận tạm được xoá trong lượt chạy.
 
 | Loại | Tên/Mã | ID | Trạng thái cuối | Ghi chú |
 |---|---|---|---|---|
@@ -541,9 +575,9 @@ Dữ liệu tạo ngày 06/12/2026 bởi script (lượt 3):
 
 ## 13. Chưa làm (chưa kiểm chứng)
 
-Các luồng dưới đây chưa được thao tác thật; nội dung liên quan trong tài liệu chỉ ở mức [UI] hoặc [SL].
+Các mục dưới đây còn thiếu bằng chứng cho một phần hoặc toàn bộ luồng. Việc mở trang và xem form chưa xác nhận được kết quả sau khi lưu.
 
-1. **Phân quyền với tài khoản không phải admin:** menu theo vai trò (mục 1), quyền truy cập Thiết lập và Phân quyền (mục 9).
+1. **Phân quyền:** đã đối chiếu menu ADMIN và NV-B (mục 1). Còn kiểm tra điều kiện cấp quyền theo vai trò, phạm vi dữ liệu, quyền truy cập Thiết lập và Phân quyền.
 2. **Luồng cấp chứng nhận thành công:** chưa thấy một chứng nhận nào được cấp (mục 11.3.1).
 3. **Tuỳ chọn khi tạo phiên bản mới:** "Cập nhật phiên bản mới nhất đến các học viên ĐANG học" (rủi ro mất tiến độ, mục 11.2.4) và "Gửi thông báo & tạo lượt học cập nhật kiến thức đến học viên đã đạt".
 4. **Lớp học** (môn Cần mở lớp), tiết học, **điểm danh**.

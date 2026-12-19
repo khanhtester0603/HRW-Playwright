@@ -1,5 +1,5 @@
 const { expect } = require('@playwright/test');
-const { FIXED, LND_BASE_URL, SUBJECT_CODE_MAX_LENGTH, SUBJECT_COVER_IMAGE, TEMP_SUBJECT } = require('../../../../fixtures/lnd-data');
+const { PROTECTED_SUBJECT_ID, LND_BASE_URL, SUBJECT_CODE_MAX_LENGTH, SUBJECT_COVER_IMAGE, TEMP_SUBJECT } = require('../../../../fixtures/lnd-data');
 
 // Selector của module Học tập (LnD). Giao diện ít nhãn ARIA: tab và nhiều nút chỉ là text/div,
 // nên ưu tiên getByRole/getByText theo nhãn và chỉ dùng class khi không có nhãn (đã ghi chú từng chỗ).
@@ -213,7 +213,26 @@ async function addSubjectExam(page, { name, minutes, questions, retakeScore, ret
 }
 
 async function setMinimumScore(page, score) {
-  await main(page).getByRole('spinbutton').fill(String(score));
+  const input = main(page).getByRole('spinbutton');
+  // Chỉ fill có thể hiện số trên ô nhưng form vẫn báo thiếu điểm khi xuất bản.
+  await input.click();
+  await input.selectText();
+  await input.press('Backspace');
+  const [saved] = await Promise.all([
+    page.waitForResponse(response => {
+      if (!isSubjectPost(response)) return false;
+      const payload = response.request().postDataJSON();
+      return !payload.isPublish && String(payload.lndSubjectContent?.passingScore) === String(score);
+    }, { timeout: 20_000 }),
+    (async () => {
+      await input.pressSequentially(String(score));
+      await input.press('Tab');
+    })(),
+  ]);
+  expect(saved.ok(), 'Tự lưu điểm tối thiểu').toBe(true);
+  await saved.finished();
+  await expect(input).toHaveValue(String(score));
+  await expect(main(page).getByText('Vui lòng nhập điểm đạt môn học', { exact: true })).toHaveCount(0);
 }
 
 async function publishSubject(page) {
@@ -304,7 +323,7 @@ async function cleanupLeftoverTempSubjects(page) {
   if (!/^\d{12}$/.test(run || '') || origin !== LND_BASE_URL || new URL(origin).origin !== origin ||
       ids.some(id => !/^[a-f0-9]{24}$/.test(id))) return [];
   const allowedIds = new Set(ids);
-  allowedIds.delete(FIXED.subject.id);
+  allowedIds.delete(PROTECTED_SUBJECT_ID);
   if (!allowedIds.size) return [];
 
   const path = '/lnd/manager/list';

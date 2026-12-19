@@ -1,3 +1,6 @@
+const { scheduleFixture } = require('../../../fixtures/lnd-schedule');
+const { LND_BASE_URL } = require('../../../fixtures/lnd-data');
+const { gotoLnd } = require('../../../environments/staging/pages/LND/lnd-pages');
 const { readFileSync } = require('node:fs');
 const { checklist, bugAnnotations } = require('../../../fixtures/checklist');
 const { test: base, expect, stepWithShot } = require('../../../fixtures/platform-test');
@@ -7,15 +10,6 @@ const { ClassManagementPage, DuplicateScheduleDialog, ScheduleNotificationFeed }
 
 const nvA = { role: 'nv_a', name: 'Nguyễn Văn AI NV-A', employeeCode: 'HRW00959', employeeId: '2000001098410' };
 const nvB = { role: 'nv_b', name: 'Nguyễn Văn AI NV-B', employeeCode: 'HRW00960', employeeId: '2000001098411' };
-
-function roleEnvironmentAccount({ role }) {
-  const prefix = `ZUIZUI_${role.toUpperCase()}`;
-  return {
-    company: process.env[`${prefix}_COMPANY`] || process.env.ZUIZUI_COMPANY,
-    username: process.env[`${prefix}_USERNAME`],
-    password: process.env[`${prefix}_PASSWORD`],
-  };
-}
 
 async function useRolePage(browser, account, use, contextOptions) {
   const context = await browser.newContext(contextOptions);
@@ -38,16 +32,16 @@ const test = base.extend({
     await use(page);
   },
   learnerPage: async ({ browser }, use, testInfo) => {
-    const account = roleEnvironmentAccount(nvA);
+    const account = accountForRole(nvA.role);
     testInfo.skip(!account.username || !account.password,
       'Cần ZUIZUI_NV_A_USERNAME và ZUIZUI_NV_A_PASSWORD để chạy case học viên.');
     await useRolePage(browser, account, use);
   },
   managerPage: async ({ browser, serviceWorkers }, use, testInfo) => {
-    const account = roleEnvironmentAccount(nvB);
+    const account = accountForRole(nvB.role);
     testInfo.skip(!account.username || !account.password,
       'Cần ZUIZUI_NV_B_USERNAME và ZUIZUI_NV_B_PASSWORD để chạy case quản lý lớp không phải admin.');
-    testInfo.skip(!b9Control, 'Cần fixture QA feed cho lớp AITEST B9 của NV-B.');
+    testInfo.skip(!b9Read, 'Cần fixture QA feed cho lớp AITEST B9 của NV-B.');
     await useRolePage(browser, account, use, { serviceWorkers });
   },
 });
@@ -120,7 +114,9 @@ const timeFormats = [
 ];
 const caseIds = ['TL-01', 'TL-02', 'TL-03', 'TL-04', 'TL-06',
   ...dismissals.map(({ id }) => id), ...timeFormats.map(({ id }) => id)];
-const fixture = fixturePath ? JSON.parse(readFileSync(fixturePath, 'utf8')) : {};
+const builtIn = !fixturePath && LND_BASE_URL === 'https://ic.zuizui.io'
+  ? scheduleFixture(handoff, nvA) : null;
+const fixture = fixturePath ? JSON.parse(readFileSync(fixturePath, 'utf8')) : { status: builtIn?.status };
 const knownNonAITestClassId = /^6b1770de17438e28bc664f3e$/i;
 const sharedCaseIds = ['TL-03', 'TL-04', ...dismissals.map(({ id }) => id), 'TL-06'];
 const usesSharedFixture = Object.hasOwn(fixture, 'e2');
@@ -133,7 +129,7 @@ function hasRejectedId(value) {
 const containsStaleB1 = hasRejectedId(fixture);
 
 function caseFixture(id) {
-  return shared && sharedCaseIds.includes(id) ? shared : fixture[id];
+  return shared && sharedCaseIds.includes(id) ? shared : fixture[id] ?? builtIn?.cases[id];
 }
 
 function requireText(value, label, pattern = /\S/) {
@@ -353,6 +349,7 @@ function b9ControlFixture() {
 
 const status = statusFixture();
 const b9Control = b9ControlFixture();
+const b9Read = b9Control ?? builtIn?.pair;
 
 async function openTargetSchedule(page, item) {
   const classes = new ClassManagementPage(page);
@@ -394,10 +391,13 @@ async function openUnchangedTarget(page, item) {
 async function proposeLesson(editor, item) {
   if (!item.editsExistingLesson) return editor.addSession(item.session);
   const lesson = await editor.openLessonEditor(item.existingTime, item.editAction);
-  await lesson.expectLesson(item.session);
+  const date = item.existingTime.date ?? item.session.date;
+  await lesson.expectLesson({ ...item.session, date });
+  if (date !== item.session.date) await lesson.setDate(item.session.date);
   await lesson.expectTime(item.existingTime);
   await lesson.setTime(item.session);
   await lesson.apply();
+  if (item.extraSession) await editor.addSession(item.extraSession);
   await expect(editor.lesson(item.session)).toHaveCount(1);
 }
 
@@ -465,13 +465,13 @@ async function expectOtherSessionCount(popup, row, count) {
   if (count === 0) {
     await expect(link).toHaveCount(0);
   } else {
-    await expect(link).toHaveText(new RegExp(`^(?:và )?${count} buổi khác$`));
+    await expect(link).toHaveText(new RegExp(`^\\s*(?:và )?${count} buổi khác$`));
   }
 }
 
 async function expectConflict(popup, testInfo, ...conflicts) {
   await expect(popup.root).toBeVisible();
-  const sentence = `${conflicts.length} học viên đã có lịch học vào khung giờ này.`;
+  const sentence = `${conflicts.length === 1 ? 'Phát hiện ' : ''}${conflicts.length} học viên đã có lịch học vào khung giờ này.`;
   const expectedDescription =
     `${sentence} Kiểm tra danh sách bên dưới hoặc nhấn "Tiếp tục" để vẫn xếp lớp.`;
   const description = popup.root.getByText(/^(?:Phát hiện )?\d+ học viên đã có lịch học vào khung giờ này\./);
@@ -536,17 +536,39 @@ async function expectStatusSource(page, item) {
   await expect(classes.publishedLesson(item.dayLabel, timeRange(source))).toHaveCount(1);
 }
 
-async function saveWithoutWarning(page, item) {
+async function saveWithoutWarning(page, item, beforeSave) {
   const editor = await openUnchangedTarget(page, item);
   await proposeLesson(editor, item);
+  beforeSave?.();
   await editor.update();
   await expectSaved(page, editor, item);
+}
+
+// Sau khi lưu hoặc khi assertion lỗi, chỉ đảo lại đúng khung giờ mà ca này đã đề xuất.
+async function restoreIfChanged(page, item) {
+  const classes = new ClassManagementPage(page);
+  await classes.openClass(item.targetClass);
+  await classes.showGeneralInfo();
+  const day = item.existingTime.dayLabel;
+  const original = classes.publishedLesson(day, timeRange(item.existingTime));
+  const changed = classes.publishedLesson(day, timeRange(item.session));
+  await expect(original.or(changed)).toHaveCount(1);
+  if (await changed.count()) await restoreStatusTarget(page, item);
+}
+
+async function saveAndRestore(page, item) {
+  let saving = false;
+  try {
+    await saveWithoutWarning(page, item, () => { saving = true; });
+  } finally {
+    if (saving) await restoreIfChanged(page, item);
+  }
 }
 
 async function restoreStatusTarget(page, item) {
   const reverse = {
     ...item,
-    existingTime: { ...item.session, dayLabel: item.dayLabel },
+    existingTime: { ...item.session, dayLabel: item.existingTime.dayLabel },
     session: { ...item.session, start: item.existingTime.start, end: item.existingTime.end },
   };
   await saveWithoutWarning(page, reverse);
@@ -636,20 +658,21 @@ function scheduleCase(id, title, details, body) {
 test.describe('LnD quyền quản lý lớp của NV-B', () => {
   test.use({ serviceWorkers: 'block' });
   test('NV-B đọc lịch lớp AITEST B9', { tag: readTags, annotation: checklist(
-    'Mở Quản lý lớp học và kiểm tra tab Tất cả',
+    'Dùng tài khoản NV-B phụ trách lớp, không yêu cầu quyền liệt kê mọi lớp',
     'Mở lớp AITEST B9 và kiểm tra lịch đã công bố và lịch trong drawer',
   ) }, async ({ managerPage }) => {
+    // Kết thúc SSO trên miền LnD trước khi chặn các request ghi.
+    await gotoLnd(managerPage, '/lnd/dashboard');
     await managerPage.route('**/*', route => (
       ['GET', 'OPTIONS', 'HEAD'].includes(route.request().method())
         ? route.fallback()
         : route.abort('blockedbyclient')
     ));
     const classes = new ClassManagementPage(managerPage);
-    await classes.open();
-    await expect(classes.content.getByText('Tất cả', { exact: true })).toBeVisible();
-    await classes.openClass(b9Control.targetClass);
+    await classes.openClass(b9Read.targetClass);
+    await expect(classes.responsiblePerson(nvB.name)).toBeVisible();
     await classes.showGeneralInfo();
-    const baseline = b9Control.existingTime;
+    const baseline = b9Read.existingTime;
     await expect(classes.publishedLesson(baseline.dayLabel, timeRange(baseline))).toBeVisible();
     const editor = await classes.openScheduleEditor({ viaMenu: true });
     await expect(editor.lesson(baseline)).toBeVisible();
@@ -657,7 +680,7 @@ test.describe('LnD quyền quản lý lớp của NV-B', () => {
 });
 
 test.describe('LnD E2 kiểm tra trùng lịch học viên', () => {
-  test.skip(!fixturePath, 'Cần fixture QA qua LND_DUPLICATE_SCHEDULE_FIXTURE');
+  test.skip(!fixturePath && !builtIn, 'Lịch AITEST hết hạn hoặc khác môi trường. Cần LND_DUPLICATE_SCHEDULE_FIXTURE');
   test.skip(containsStaleB1, 'Fixture chứa ID B1 đã bị thu hồi. Dùng B1 đã được QA xác minh.');
   test.describe.configure({ timeout: 120_000, retries: 0 });
   test.use({ serviceWorkers: 'block' });
@@ -672,9 +695,15 @@ test.describe('LnD E2 kiểm tra trùng lịch học viên', () => {
     const classes = new ClassManagementPage(page);
     await classes.open();
     await expect(classes.content.getByText('Tất cả', { exact: true })).toBeVisible();
-    const targets = [shared, ...caseIds.map(id => fixture[id]), status, b9Control].filter(Boolean);
+    const targets = [shared, ...caseIds.map(id => fixture[id]), status, b9Read].filter(Boolean);
     for (const item of targets) {
-      await stepWithShot(page, item.targetClass.name, () => openUnchangedTarget(page, item), { role: 'default' });
+      await stepWithShot(page, item.targetClass.name, async () => {
+        const drawer = await openUnchangedTarget(page, item);
+        if (item.editsExistingLesson) {
+          await expect(drawer.lesson(item.existingTime)).toHaveCount(1);
+          await drawer.cancel();
+        }
+      }, { role: 'default' });
     }
   });
 
@@ -686,10 +715,12 @@ test.describe('LnD E2 kiểm tra trùng lịch học viên', () => {
       const item = caseFixture(id);
       const editor = await openUnchangedTarget(page, item);
       await withNetworkEvidence(page, testInfo, async () => {
-        await editor.addSession(item.session);
-        const popup = await editor.update();
-        await expectConflict(popup, testInfo, item);
-        await popup.returnToEditing();
+        await proposeLesson(editor, item);
+        await withWarning(page, editor, item, testInfo, async popup => {
+          await expectConflict(popup, testInfo, item);
+          await popup.returnToEditing();
+          if (item.editsExistingLesson) await editor.cancel();
+        });
       });
     });
   }
@@ -721,14 +752,14 @@ test.describe('LnD E2 kiểm tra trùng lịch học viên', () => {
   ) }, async ({ page }, testInfo) => {
     const item = caseFixture('TL-04');
     const conflicts = conflictsFor(item);
-    const learnerConflict = item.editsExistingLesson ? conflicts[1] : item;
+    const learnerConflict = conflicts.find(c => otherCount(c) > 0);
     const editor = await openUnchangedTarget(page, item);
     await withNetworkEvidence(page, testInfo, async () => {
       await proposeLesson(editor, item);
       await withWarning(page, editor, item, testInfo, async popup => {
         await expectConflict(popup, testInfo, ...conflicts);
         const otherSessions = popup.otherSessions(learnerConflict.learner);
-        const entries = popup.details.getByRole('listitem');
+        const entries = popup.details.locator('.lnd-schedule-conflict__tooltip-item');
         const entryFor = conflict => {
           const label = page.getByText(conflict.classLabel, { exact: true });
           const time = conflict.time
@@ -811,6 +842,7 @@ test.describe('LnD E2 kiểm tra trùng lịch học viên', () => {
   ) }, async ({ page }, testInfo) => {
     const item = caseFixture('TL-06');
     const classes = new ClassManagementPage(page);
+    let saving = false;
     try {
       await expectSourceMembership(classes, item);
       const editor = await openUnchangedTarget(page, item);
@@ -819,13 +851,15 @@ test.describe('LnD E2 kiểm tra trùng lịch học viên', () => {
         await withWarning(page, editor, item, testInfo, async (popup, allowSave) => {
           await expectConflict(popup, testInfo, ...conflictsFor(item));
           await allowSave();
+          saving = true;
           await popup.continue();
           await expectSaved(page, editor, item);
         });
       });
       await expectSourceMembership(classes, item);
     } finally {
-      if (item.editsExistingLesson) await recordFinalE2(page, item, testInfo);
+      if (builtIn && saving) await restoreIfChanged(page, item);
+      else if (!builtIn && item.editsExistingLesson) await recordFinalE2(page, item, testInfo);
     }
   });
 
@@ -836,10 +870,12 @@ test.describe('LnD E2 kiểm tra trùng lịch học viên', () => {
       const item = caseFixture(id);
       const editor = await openUnchangedTarget(page, item);
       await withNetworkEvidence(page, testInfo, async () => {
-        await editor.addSession(item.session);
-        const popup = await editor.update();
-        await expectConflict(popup, testInfo, item);
-        await popup.returnToEditing();
+        await proposeLesson(editor, item);
+        await withWarning(page, editor, item, testInfo, async popup => {
+          await expectConflict(popup, testInfo, item);
+          await popup.returnToEditing();
+          if (item.editsExistingLesson) await editor.cancel();
+        });
       });
     });
   }
@@ -847,17 +883,25 @@ test.describe('LnD E2 kiểm tra trùng lịch học viên', () => {
   withFixture(status?.phase === 'draft', 'Cần STATUS-SOURCE ở trạng thái Nháp và có NV-A trong danh sách học viên',
     'TL-09 Lớp nháp không tạo cảnh báo', { tag: writeTags }, async ({ page }) => {
       await expectStatusSource(page, status);
-      await saveWithoutWarning(page, status);
-      await restoreStatusTarget(page, status);
+      await saveAndRestore(page, status);
     });
 
-  withFixture(status?.phase === 'published', 'Cần STATUS-SOURCE Chưa bắt đầu và có NV-A trong danh sách học viên',
+  const published = builtIn?.published ?? (status?.phase === 'published' ? status : undefined);
+  withFixture(published, 'Cần STATUS-SOURCE Chưa bắt đầu và có NV-A trong danh sách học viên',
     'TL-09 Lớp chưa bắt đầu xuất hiện trong cảnh báo', { tag: writeTags }, async ({ page }, testInfo) => {
-      await expectStatusSource(page, status);
-      const editor = await openUnchangedTarget(page, status);
-      await proposeLesson(editor, status);
-      await withWarning(page, editor, status, testInfo, async popup => {
-        await expectConflict(popup, testInfo, status);
+      if (builtIn) {
+        const classes = new ClassManagementPage(page);
+        await classes.openClass(published.sourceClass);
+        await expect(classes.classStatus('Chưa bắt đầu')).toBeVisible();
+        await expect(classes.learnerTabCount(1)).toBeVisible();
+        await expect(classes.publishedLesson(published.session.dayLabel, timeRange(published.session))).toHaveCount(1);
+        await classes.showLearners();
+        await expect(classes.learnerByName(nvA.name)).toHaveCount(1);
+      } else await expectStatusSource(page, published);
+      const editor = await openUnchangedTarget(page, published);
+      await proposeLesson(editor, published);
+      await withWarning(page, editor, published, testInfo, async popup => {
+        await expectConflict(popup, testInfo, published);
         await popup.returnToEditing();
         await editor.cancel();
       });
@@ -869,8 +913,7 @@ test.describe('LnD E2 kiểm tra trùng lịch học viên', () => {
   ]) {
     withFixture(status?.phase === 'removed', reason, title, { tag: writeTags }, async ({ page }) => {
       await expectStatusSource(page, status);
-      await saveWithoutWarning(page, status);
-      await restoreStatusTarget(page, status);
+      await saveAndRestore(page, status);
     });
   }
 
